@@ -33,7 +33,7 @@ Tests create and drop their own databases. Set `TEST_DATABASE_URL` to use anothe
 npm run loadtest -- --url http://localhost:3000 --clients 50 --seconds 120 --churn 10
 ```
 
-Connects many clients, makes `--churn` of them drop without warning and reconnect, and compares what each one received with `GET /balls`. It passes only if no ball is missing, repeated, changed or out of order, every live ball arrives within 1 second, and nobody is disconnected unexpectedly.
+Connects all the clients first, then makes `--churn` of them drop without warning and reconnect, and compares what each one received with `GET /balls`. It passes only if deliveries equal balls x clients, no ball is missing, repeated, changed or out of order, every live ball arrives within 1 second, and nobody is disconnected unexpectedly. `--runs 5` repeats the test and ends with one summary line per run.
 
 ## Settings
 

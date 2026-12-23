@@ -1,13 +1,18 @@
 // Checks the promise of the live feed: every ball reaches every client, once,
 // in order and within 1 second, and a reconnecting client misses nothing.
 //
-//   npm run loadtest -- --url http://localhost:3000 --clients 50 --seconds 120 --churn 10
+//   npm run loadtest -- --url http://localhost:3000 --clients 50 --seconds 120 --churn 10 --runs 1
+//
+// Every client is connected before the measured period starts, and connected
+// again before it ends. So deliveries must equal balls x clients exactly.
 import { setTimeout as pause } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import { WebSocket } from 'ws';
 
 const MATCH_ID = 'demo';
 const LATE_MS = 1_000;
+const CONNECT_LIMIT_MS = 60_000;
+const CATCH_UP_LIMIT_MS = 30_000;
 
 const { values: options } = parseArgs({
   options: {
@@ -15,101 +20,207 @@ const { values: options } = parseArgs({
     clients: { type: 'string', default: '50' },
     seconds: { type: 'string', default: '120' },
     churn: { type: 'string', default: '0' },
+    runs: { type: 'string', default: '1' },
   },
 });
 const baseUrl = options.url.replace(/\/+$/, '');
 const clientCount = Number(options.clients);
 const seconds = Number(options.seconds);
 const churnCount = Math.min(Number(options.churn), clientCount);
-if (!(clientCount > 0 && seconds > 0 && churnCount >= 0)) {
-  console.error('--clients and --seconds must be above 0, and --churn 0 or more');
+const runCount = Number(options.runs);
+if (!(clientCount > 0 && seconds > 0 && churnCount >= 0 && runCount > 0)) {
+  console.error('--clients, --seconds and --runs must be above 0, and --churn 0 or more');
   process.exit(1);
 }
 
-// server clock - our clock, from the ping with the shortest round trip.
-const clock = { offset: 0, roundTrip: Infinity };
-let running = true;
+// ---- Clients ----
 
-function createClient() {
+// run: { active, clock }. clock.offset is the server's clock minus ours, from
+// the ping with the shortest round trip.
+function createClient(run) {
   return {
-    startSeq: null, // last_seq in the first hello: we expect every ball after it
+    run,
     balls: [], // { seq, text, createdAt, arrivedAt, live }
+    lastSeq: null, // the last ball we have, or the newest ball when we joined
     socket: null,
+    connected: false, // hello has arrived and the socket is still open
     plannedDrops: 0,
     lostConnections: 0, // closed without us asking
     failedConnects: 0,
   };
 }
 
-const lastSeqOf = (client) => client.balls.at(-1)?.seq ?? client.startSeq;
-
-// Opens a connection. Resolves with true at hello, or false if it failed.
+// Opens a connection. If it fails or is lost, tries again after a second.
 function open(client) {
-  return new Promise((resolve) => {
-    const url = new URL(`${baseUrl.replace(/^http/, 'ws')}/ws`);
-    url.searchParams.set('matchId', MATCH_ID);
-    if (client.startSeq !== null) url.searchParams.set('since', lastSeqOf(client));
+  const { run } = client;
+  const url = new URL(`${baseUrl.replace(/^http/, 'ws')}/ws`);
+  url.searchParams.set('matchId', MATCH_ID);
+  if (client.lastSeq !== null) url.searchParams.set('since', client.lastSeq);
 
-    const socket = new WebSocket(url, { handshakeTimeout: 15_000 });
-    client.socket = socket;
-    let liveAfter = null;
+  const socket = new WebSocket(url, { handshakeTimeout: 15_000 });
+  client.socket = socket;
+  let liveAfter = null;
 
-    socket.on('message', (data) => {
-      const arrivedAt = Date.now();
-      const text = data.toString();
-      const message = JSON.parse(text);
-      if (message.type === 'hello') {
-        // Balls up to last_seq were bowled before we joined: those are replay.
-        liveAfter = message.last_seq;
-        client.startSeq ??= message.last_seq;
-        resolve(true);
-      } else if (message.type === 'ball') {
-        client.balls.push({
-          seq: message.seq,
-          text,
-          createdAt: Date.parse(message.created_at),
-          arrivedAt,
-          live: message.seq > liveAfter,
-        });
-      } else if (message.type === 'pong') {
-        const roundTrip = arrivedAt - message.t;
-        if (roundTrip < clock.roundTrip) {
-          clock.roundTrip = roundTrip;
-          clock.offset = message.server_time - (message.t + arrivedAt) / 2;
-        }
+  socket.on('message', (data) => {
+    const arrivedAt = Date.now();
+    const text = data.toString();
+    const message = JSON.parse(text);
+    if (message.type === 'hello') {
+      // Balls up to last_seq were bowled before we joined: those are replay.
+      liveAfter = message.last_seq;
+      client.lastSeq ??= message.last_seq;
+      client.connected = true;
+    } else if (message.type === 'ball') {
+      client.lastSeq = message.seq;
+      client.balls.push({
+        seq: message.seq,
+        text,
+        createdAt: Date.parse(message.created_at),
+        arrivedAt,
+        live: message.seq > liveAfter,
+      });
+    } else if (message.type === 'pong') {
+      const roundTrip = arrivedAt - message.t;
+      if (roundTrip < run.clock.roundTrip) {
+        run.clock.roundTrip = roundTrip;
+        run.clock.offset = message.server_time - (message.t + arrivedAt) / 2;
       }
-    });
-    socket.on('error', () => {}); // 'close' always follows
-    socket.on('close', () => {
-      if (client.socket !== socket) return; // we dropped it on purpose
-      client.socket = null;
-      if (liveAfter === null) client.failedConnects += 1;
-      else if (running) client.lostConnections += 1;
-      resolve(false);
-      if (running) setTimeout(() => running && open(client), 1_000); // as a real client would
-    });
+    }
+  });
+  socket.on('error', () => {}); // 'close' always follows
+  socket.on('close', () => {
+    if (client.socket !== socket) return; // we dropped it on purpose
+    client.connected = false;
+    if (!run.active) return;
+    if (liveAfter === null) client.failedConnects += 1;
+    else client.lostConnections += 1;
+    setTimeout(() => run.active && open(client), 1_000);
   });
 }
 
-// Drops the connection once, without a goodbye, and comes back 3 to 15 s later.
-async function churn(client) {
-  const latestDrop = Math.max(2, seconds - 20); // leaves time to come back
-  await pause(1_000 * (1 + Math.random() * (latestDrop - 1)));
-  const socket = client.socket;
+function drop(client) {
+  const { socket } = client;
   client.socket = null;
+  client.connected = false;
+  socket?.terminate(); // abrupt, without a goodbye
+}
+
+// Drops the connection once, at a random time, and comes back 3 to 15 s later.
+async function churn(client) {
+  await pause(Math.random() * Math.max(1, seconds - 20) * 1_000);
+  drop(client);
   client.plannedDrops += 1;
-  socket?.terminate();
-  await pause(1_000 * (3 + Math.random() * 12));
-  await open(client);
+  await pause(3_000 + Math.random() * 12_000);
+  open(client);
 }
 
 async function measureClock(client) {
-  while (running) {
-    if (client.socket?.readyState === WebSocket.OPEN) {
-      client.socket.send(JSON.stringify({ type: 'ping', t: Date.now() }));
-    }
+  while (client.run.active) {
+    if (client.connected) client.socket.send(JSON.stringify({ type: 'ping', t: Date.now() }));
     await pause(1_000);
   }
+}
+
+// ---- One run ----
+
+async function runTest() {
+  const run = { active: true, clock: { offset: 0, roundTrip: Infinity } };
+  const clients = Array.from({ length: clientCount }, () => createClient(run));
+  try {
+    clients.forEach(open);
+    await waitUntil(() => clients.every((c) => c.connected), CONNECT_LIMIT_MS);
+    console.log(`Connected ${clients.filter((c) => c.connected).length} of ${clientCount}`);
+
+    // Everyone is here. Count from the next ball on, the same for all clients.
+    const startSeq = await getLastSeq();
+    measureClock(clients.at(-1)); // the churning clients are the first ones
+    const churning = clients.slice(0, churnCount).map(churn);
+    await pause(seconds * 1_000);
+    await Promise.all(churning);
+
+    // Stop at the newest ball, once every client is back and has caught up.
+    const endSeq = await getLastSeq();
+    const caughtUp = (c) => c.connected && c.lastSeq >= endSeq;
+    await waitUntil(() => clients.every(caughtUp), CATCH_UP_LIMIT_MS);
+    const { balls } = await getJson(`/api/matches/${MATCH_ID}/balls?since=${startSeq}`);
+    return compare(clients, balls.filter((ball) => ball.seq <= endSeq), run.clock);
+  } finally {
+    run.active = false;
+    clients.forEach(drop);
+  }
+}
+
+// Compares what each client received with what the API has stored.
+function compare(clients, storedBalls, clock) {
+  const stored = new Map(storedBalls.map((ball) => [ball.seq, JSON.stringify(ball)]));
+  const result = {
+    balls: stored.size,
+    firstSeq: storedBalls[0]?.seq,
+    lastSeq: storedBalls.at(-1)?.seq,
+    expected: stored.size * clients.length,
+    received: 0,
+    live: 0,
+    replayed: 0,
+    missing: 0,
+    duplicates: 0,
+    outOfOrder: 0,
+    different: 0,
+    plannedDrops: 0,
+    lostConnections: 0,
+    failedConnects: 0,
+    clock,
+  };
+  const latencies = [];
+  const copies = new Map(); // seq -> { arrivals, createdAt, slowest } of the live copies
+
+  for (const client of clients) {
+    const seen = new Set();
+    let highest = 0;
+    for (const ball of client.balls) {
+      if (!stored.has(ball.seq)) continue; // outside the measured period
+      result.received += 1;
+      if (seen.has(ball.seq)) result.duplicates += 1;
+      else if (ball.seq < highest) result.outOfOrder += 1;
+      if (ball.text !== stored.get(ball.seq)) result.different += 1;
+      seen.add(ball.seq);
+      highest = Math.max(highest, ball.seq);
+
+      if (!ball.live) {
+        result.replayed += 1; // late by design, so not part of the latency
+        continue;
+      }
+      result.live += 1;
+      const latency = ball.arrivedAt + clock.offset - ball.createdAt;
+      latencies.push(latency);
+      const copy = copies.get(ball.seq) ?? { arrivals: [], createdAt: ball.createdAt, slowest: 0 };
+      copy.arrivals.push(ball.arrivedAt);
+      copy.slowest = Math.max(copy.slowest, latency);
+      copies.set(ball.seq, copy);
+    }
+    result.missing += stored.size - seen.size;
+    result.plannedDrops += client.plannedDrops;
+    result.lostConnections += client.lostConnections;
+    result.failedConnects += client.failedConnects;
+  }
+
+  result.latencies = latencies.sort((a, b) => a - b);
+  result.late = latencies.filter((latency) => latency > LATE_MS).length;
+  result.spreads = [...copies.values()]
+    .map(({ arrivals }) => Math.max(...arrivals) - Math.min(...arrivals))
+    .sort((a, b) => a - b);
+  result.slowestBalls = [...copies].sort((a, b) => b[1].slowest - a[1].slowest).slice(0, 3);
+  result.passed = result.expected > 0 && result.received === result.expected
+    && result.live > 0 && result.late === 0
+    && result.missing + result.duplicates + result.outOfOrder + result.different === 0
+    && result.lostConnections + result.failedConnects === 0;
+  return result;
+}
+
+// ---- Helpers and output ----
+
+async function waitUntil(condition, limitMs) {
+  const giveUpAt = Date.now() + limitMs;
+  while (!condition() && Date.now() < giveUpAt) await pause(50);
 }
 
 async function getJson(path) {
@@ -118,104 +229,61 @@ async function getJson(path) {
   return res.json();
 }
 
+async function getLastSeq() {
+  return (await getJson(`/api/matches/${MATCH_ID}`)).last_seq;
+}
+
 function percentile(sorted, p) {
   return sorted[Math.max(0, Math.ceil(sorted.length * p) - 1)];
 }
-const byNumber = (a, b) => a - b;
 const ms = (value) => (value === undefined ? '-' : `${Math.round(value)} ms`);
+const time = (value) => new Date(value).toISOString().slice(11, 19);
+const verdict = (result) => (result.passed ? 'PASS' : 'FAIL');
+
+function printResult(r) {
+  const share = r.live ? ((100 * (r.live - r.late)) / r.live).toFixed(2) : '0';
+  const slowest = r.slowestBalls
+    .map(([seq, ball]) => `seq ${seq} ${ms(ball.slowest)} (${time(ball.createdAt)})`).join(', ');
+  console.log(`
+Balls sent             ${r.balls} (seq ${r.firstSeq} to ${r.lastSeq})
+Deliveries expected    ${r.expected} (${r.balls} balls x ${clientCount} clients)
+Deliveries received    ${r.received} (${r.live} live, ${r.replayed} replayed)
+Missing                ${r.missing}
+Duplicates             ${r.duplicates}
+Out of order           ${r.outOfOrder}
+Different from /balls  ${r.different}
+Planned drops          ${r.plannedDrops}
+Lost connections       ${r.lostConnections}
+Failed connects        ${r.failedConnects}
+Clock difference       ${ms(r.clock.offset)} (shortest round trip ${ms(r.clock.roundTrip)})
+Live latency           p50 ${ms(percentile(r.latencies, 0.5))}, p95 ${ms(percentile(r.latencies, 0.95))}, p99 ${ms(percentile(r.latencies, 0.99))}, max ${ms(r.latencies.at(-1))}
+Live within 1 second   ${share}% (${r.late} late)
+Slowest balls          ${slowest}
+First to last client   median ${ms(percentile(r.spreads, 0.5))}, max ${ms(r.spreads.at(-1))}
+
+${verdict(r)}`);
+}
 
 async function main() {
   console.log(`${clientCount} clients, ${churnCount} dropping, ${seconds} s, ${baseUrl}`);
-  const clients = Array.from({ length: clientCount }, createClient);
-  const opened = await Promise.all(clients.map(open));
-  console.log(`Connected ${opened.filter(Boolean).length} of ${clientCount}`);
-
-  measureClock(clients.at(-1)); // the churning clients are the first ones
-  const churning = clients.slice(0, churnCount).map(churn);
-  await pause(seconds * 1_000);
-  await Promise.all(churning);
-
-  // Stop at the newest ball, and give it a moment to reach everyone.
-  const endSeq = (await getJson(`/api/matches/${MATCH_ID}`)).last_seq;
-  const giveUpAt = Date.now() + 10_000;
-  while (Date.now() < giveUpAt && clients.some((c) => (lastSeqOf(c) ?? 0) < endSeq)) {
-    await pause(50);
-  }
-  running = false;
-
-  const joined = clients.filter((c) => c.startSeq !== null);
-  const firstSeq = Math.min(...joined.map((c) => c.startSeq));
-  const { balls } = await getJson(`/api/matches/${MATCH_ID}/balls?since=${firstSeq}`);
-  const stored = new Map(balls.filter((b) => b.seq <= endSeq).map((b) => [b.seq, JSON.stringify(b)]));
-  for (const client of clients) client.socket?.terminate();
-
-  const total = { expected: 0, missing: 0, duplicates: 0, outOfOrder: 0, different: 0, replayed: 0 };
-  const latencies = [];
-  const arrivals = new Map(); // seq -> arrival times of the live copies
-  const slowest = new Map(); // seq -> { latency, createdAt } of its slowest copy
-  for (const client of joined) {
-    const seen = new Set();
-    let highest = client.startSeq;
-    for (const ball of client.balls) {
-      if (ball.seq > endSeq) continue;
-      if (seen.has(ball.seq)) total.duplicates += 1;
-      else if (ball.seq < highest) total.outOfOrder += 1;
-      seen.add(ball.seq);
-      highest = Math.max(highest, ball.seq);
-      if (ball.text !== stored.get(ball.seq)) total.different += 1;
-
-      if (!ball.live) {
-        total.replayed += 1;
-        continue;
-      }
-      const latency = ball.arrivedAt + clock.offset - ball.createdAt;
-      latencies.push(latency);
-      if (!(slowest.get(ball.seq)?.latency >= latency)) {
-        slowest.set(ball.seq, { latency, createdAt: ball.createdAt });
-      }
-      arrivals.set(ball.seq, [...(arrivals.get(ball.seq) ?? []), ball.arrivedAt]);
-    }
-    for (const seq of stored.keys()) {
-      if (seq <= client.startSeq) continue;
-      total.expected += 1;
-      if (!seen.has(seq)) total.missing += 1;
-    }
+  const results = [];
+  for (let n = 1; n <= runCount; n += 1) {
+    if (runCount > 1) console.log(`\n--- Run ${n} of ${runCount} ---`);
+    const result = await runTest();
+    printResult(result);
+    results.push(result);
   }
 
-  latencies.sort(byNumber);
-  const inTime = latencies.filter((latency) => latency <= LATE_MS).length;
-  const spreads = [...arrivals.values()]
-    .map((times) => Math.max(...times) - Math.min(...times)).sort(byNumber);
-  const slowestBalls = [...slowest].sort((a, b) => b[1].latency - a[1].latency).slice(0, 3)
-    .map(([seq, { latency, createdAt }]) =>
-      `seq ${seq} ${ms(latency)} (${new Date(createdAt).toISOString().slice(11, 19)})`).join(', ');
-  const sum = (field) => clients.reduce((n, client) => n + client[field], 0);
-  const lost = sum('lostConnections');
-  const failed = sum('failedConnects');
-  const share = latencies.length ? ((100 * inTime) / latencies.length).toFixed(2) : '0';
-
-  console.log(`
-Balls sent             ${stored.size} (seq ${firstSeq + 1} to ${endSeq})
-Deliveries expected    ${total.expected}: ${latencies.length} live, ${total.replayed} replayed
-Missing                ${total.missing}
-Duplicates             ${total.duplicates}
-Out of order           ${total.outOfOrder}
-Different from /balls  ${total.different}
-Planned drops          ${sum('plannedDrops')}
-Lost connections       ${lost}
-Failed connects        ${failed}
-Clock difference       ${ms(clock.offset)} (shortest round trip ${ms(clock.roundTrip)})
-Live latency           p50 ${ms(percentile(latencies, 0.5))}, p95 ${ms(percentile(latencies, 0.95))}, p99 ${ms(percentile(latencies, 0.99))}, max ${ms(latencies.at(-1))}
-Live within 1 second   ${share}% (${latencies.length - inTime} late)
-Slowest balls          ${slowestBalls}
-First to last client   median ${ms(percentile(spreads, 0.5))}, max ${ms(spreads.at(-1))}
-`);
-
-  const passed = joined.length === clientCount && stored.size > 0 && latencies.length > 0
-    && inTime === latencies.length && lost === 0 && failed === 0
-    && total.missing + total.duplicates + total.outOfOrder + total.different === 0;
-  console.log(passed ? 'PASS' : 'FAIL');
-  process.exit(passed ? 0 : 1);
+  if (runCount > 1) {
+    console.log('\n--- Summary ---');
+    results.forEach((r, i) => console.log(
+      `Run ${i + 1}: ${verdict(r)}, ${r.received}/${r.expected} deliveries, `
+      + `p50 ${ms(percentile(r.latencies, 0.5))}, p99 ${ms(percentile(r.latencies, 0.99))}, `
+      + `max ${ms(r.latencies.at(-1))}, ${r.late} late`));
+    const worst = Math.max(...results.map((r) => r.latencies.at(-1) ?? 0));
+    console.log(`Worst latency overall: ${ms(worst)}`);
+  }
+  process.exit(results.every((r) => r.passed) ? 0 : 1);
 }
 
 main().catch((err) => {
