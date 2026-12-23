@@ -17,4 +17,6 @@ COPY --from=build /app/client/dist ./client/dist
 USER node
 EXPOSE 3000
 # Same as "npm start", but node runs directly so it receives SIGTERM.
-CMD ["node", "server/start.js"]
+# The flags limit V8's helper threads. V8 starts them for every core of the host,
+# and on a 0.1 CPU plan they use up the allowance and freeze the app mid-ball.
+CMD ["node", "--single-threaded-gc", "--v8-pool-size=1", "server/start.js"]
