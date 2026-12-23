@@ -36,10 +36,11 @@ export async function loadMatch(db, { id, teams, last_seq }) {
   return { id, teams, last_seq, run, state };
 }
 
-export async function getBallsSince(db, matchId, since) {
+// limit: at most this many balls, or null for all of them.
+export async function getBallsSince(db, matchId, since, limit = null) {
   const { rows } = await db.query(
-    'SELECT * FROM balls WHERE match_id = $1 AND seq > $2::bigint ORDER BY seq',
-    [matchId, since],
+    'SELECT * FROM balls WHERE match_id = $1 AND seq > $2::bigint ORDER BY seq LIMIT $3',
+    [matchId, since, limit],
   );
   return rows.map(toBall);
 }

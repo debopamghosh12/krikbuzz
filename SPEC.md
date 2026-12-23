@@ -211,7 +211,14 @@ Over HTTP, a missing `since` means 0.
 - Close code `4400`: missing `matchId`, or an invalid `since`.
 - Close code `4404`: unknown match.
 - A missing `since` means live balls only, with no replay.
-- For a valid connection, `{ "type": "hello" }` is the first message.
+- For a valid connection, `{ "type": "hello", "last_seq": 1042, "oldest_seq": 1 }` is the first message. `last_seq` is the newest ball when the client joined: balls up to it are replay, balls after it are live.
+- After hello, the client gets every ball after `since`, in order, exactly once: first the missed ones, then live ones.
+- A `since` greater than `last_seq` is treated as live only.
+- A `since` older than `oldest_seq - 1` starts from the oldest stored ball.
+- A client may send `{ "type": "ping", "t": <number> }` and gets `{ "type": "pong", "t": <same>, "server_time": <ms since 1970> }`. Any other message is ignored.
+- A client that reads too slowly is disconnected without a close code. It should reconnect with its last seq.
+- When the server shuts down, the close code is `1001`.
+- If a closing connection has not ended within 2 seconds, the server drops it.
 - Match ids are looked up in the database. If that lookup fails, the close code is `1011`.
 
 ## B8. Retention

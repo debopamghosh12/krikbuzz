@@ -17,14 +17,15 @@ async function main() {
   console.log(`Migrations done, ${applied.length} applied`);
 
   const pool = createPool(config.databaseUrl);
-  const server = createServer(config, pool);
+  const events = new EventEmitter(); // carries each stored ball to the WebSocket hub
+  const server = createServer(config, pool, events);
   const port = await server.listen(config.port);
   console.log(`Krikbuzz Live is listening on port ${port}`);
 
   const simulator = createSimulator({
     databaseUrl: config.databaseUrl,
     pool,
-    events: new EventEmitter(), // Phase 2 will listen here to broadcast balls
+    events,
     tickMs: config.ballIntervalMs,
   });
   simulator.start();
