@@ -2,7 +2,7 @@
 
 A real-time cricket match centre. See [SPEC.md](SPEC.md) for the API contract.
 
-Built so far: an always-live demo match (scoring engine, simulator, storage), the match API, the WebSocket handshake and a simple scoreboard.
+Built so far: an always-live demo match (scoring engine, simulator, storage), the match API, live balls over WebSocket with replay, and a simple scoreboard.
 
 ## Run locally
 
@@ -26,6 +26,14 @@ npm test
 ```
 
 Tests create and drop their own databases. Set `TEST_DATABASE_URL` to use another Postgres; its user must be allowed to create databases.
+
+### Load test
+
+```sh
+npm run loadtest -- --url http://localhost:3000 --clients 50 --seconds 120 --churn 10
+```
+
+Connects many clients, makes `--churn` of them drop without warning and reconnect, and compares what each one received with `GET /balls`. It passes only if no ball is missing, repeated, changed or out of order, every live ball arrives within 1 second, and nobody is disconnected unexpectedly.
 
 ## Settings
 
@@ -63,6 +71,17 @@ docker run --rm -p 3000:3000 --network krikbuzz_default \
 - One simulator runs across all instances. It holds a Postgres advisory lock on its own connection and writes balls on that same connection. If the connection drops, the lock and the ability to write go together, and any instance can take over.
 - After a restart or an error, it replays the stored balls and carries on with the next one. Missed ticks are not made up.
 
+### How a reconnecting fan gets missed balls
+
+`server/hub.js` sends each new ball to everyone watching. For a client that connects with `since=<its last seq>`:
+
+1. The hub registers it first and starts queueing live balls for it. If it replayed first and registered afterwards, a ball bowled in between would be lost.
+2. It sends `hello`.
+3. It sends every ball after `since`, from memory (the last 300 balls) or from the database.
+4. It sends the queue, skipping any ball the replay already included. From then on balls go straight through.
+
+The hub remembers the last seq it sent to each client and only ever sends the next one. If a live ball arrives with a gap before it, the missing balls are fetched first. That covers a deploy, when the old server is still bowling and the new one already has clients: the new server also announces the balls the old one stores, about once a second.
+
 ### Retention
 
 The demo produces about 35,000 balls a day. Sending them all for `since=0` would freeze a small server, and they would slowly fill the database. So only the current run and the 5 before it keep their balls, roughly 1,500 in all. Older balls are deleted in the background when a new run starts. The `match_runs` row of every run, with its script and result, is kept.
@@ -87,5 +106,7 @@ Not modelled:
 - `server/db/`: migration runner, SQL migrations, connection pool, and all match queries in `store.js`
 - `server/engine/`: scoring engine. `match.js` applies balls, `checks.js` rejects impossible ones, `views.js` builds the JSON shapes
 - `server/simulator/`: `script.js` decides each ball, `play.js` applies and stores it, `simulator.js` runs the clock and holds the lock
+- `server/ws.js`, `server/hub.js`: WebSocket connections, and live balls and replay
+- `scripts/`: load test
 - `client/`: React app
 - `tests/`: Vitest tests

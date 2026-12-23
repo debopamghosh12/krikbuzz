@@ -12,7 +12,8 @@
     "build": "vite build client",
     "start": "node server/start.js",
     "db:up": "docker compose up -d --wait",
-    "test": "vitest run"
+    "test": "vitest run",
+    "loadtest": "node scripts/loadtest.js"
   },
   "dependencies": {
     "express": "^5.3.0",
