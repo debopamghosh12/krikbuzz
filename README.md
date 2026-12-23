@@ -2,7 +2,7 @@
 
 A real-time cricket match centre. See [SPEC.md](SPEC.md) for the API contract.
 
-Built so far: health check, WebSocket handshake, migration runner, status page and the scoring engine.
+Built so far: an always-live demo match (scoring engine, simulator, storage), the match API, the WebSocket handshake and a simple scoreboard.
 
 ## Run locally
 
@@ -32,7 +32,8 @@ Tests create and drop their own databases. Set `TEST_DATABASE_URL` to use anothe
 | Variable | Default | Meaning |
 |---|---|---|
 | `PORT` | `3000` | Port to listen on |
-| `DATABASE_URL` | none | Postgres connection string. Without it, migrations are skipped |
+| `DATABASE_URL` | required | Postgres connection string |
+| `BALL_INTERVAL_MS` | `2500` | Time between simulated balls |
 | `WS_PING_INTERVAL_MS` | `30000` | How often WebSocket clients are pinged |
 
 ## Deploy
@@ -41,9 +42,9 @@ Any host that runs a Dockerfile and supports WebSockets will work.
 
 1. Create a Postgres database on the host and copy its connection string.
 2. Create a web service from this repository, using the `Dockerfile`.
-3. Set `DATABASE_URL`. Add `?sslmode=require` if the provider needs TLS. Most hosts set `PORT` themselves.
+3. Set `DATABASE_URL`. Use a direct connection, not a transaction pooler such as PgBouncer, because the simulator holds a session lock. Add `?sslmode=require` if the provider needs TLS. Most hosts set `PORT` themselves.
 4. Set the health check path to `/api/health`.
-5. Open the site. Both rows should read `ok` and `connected`.
+5. Open the site. The score should change every few seconds, and the two status rows should read `ok` and `connected`.
 
 The container runs migrations and then starts the server. Use a plan that does not sleep when idle, because the demo match must always be live.
 
@@ -51,8 +52,22 @@ To try the image locally:
 
 ```sh
 docker build -t krikbuzz-live .
-docker run --rm -p 3000:3000 krikbuzz-live
+docker run --rm -p 3000:3000 --network krikbuzz_default \
+  -e DATABASE_URL=postgres://krikbuzz:krikbuzz@postgres:5432/krikbuzz krikbuzz-live
 ```
+
+## How the live match works
+
+- Every 2.5 seconds the simulator picks a delivery from the current script, applies it with the scoring engine and stores it in one transaction. There are 12 scripts, played in rotation.
+- `seq` goes up by exactly 1 per ball and never resets. The transaction locks the match row and checks `last_seq`, so there are no gaps or duplicates.
+- One simulator runs across all instances. It holds a Postgres advisory lock on its own connection and writes balls on that same connection. If the connection drops, the lock and the ability to write go together, and any instance can take over.
+- After a restart or an error, it replays the stored balls and carries on with the next one. Missed ticks are not made up.
+
+### Retention
+
+The demo produces about 35,000 balls a day. Sending them all for `since=0` would freeze a small server, and they would slowly fill the database. So only the current run and the 5 before it keep their balls, roughly 1,500 in all. Older balls are deleted in the background when a new run starts. The `match_runs` row of every run, with its script and result, is kept.
+
+`GET /api/matches/:id` returns `oldest_seq`, the first ball still available. Someone who has been away for more than about 50 minutes can miss older runs, but never any of the current match.
 
 ## Scoring rules
 
@@ -68,8 +83,9 @@ Not modelled:
 ## Folders
 
 - `server/`: Express app, WebSocket endpoint, config and start script
-- `server/db/`: migration runner and SQL migrations
+- `server/routes/`: match API
+- `server/db/`: migration runner, SQL migrations, connection pool, and all match queries in `store.js`
 - `server/engine/`: scoring engine. `match.js` applies balls, `checks.js` rejects impossible ones, `views.js` builds the JSON shapes
-- `server/simulator/`: ball simulator (Checkpoint 3)
+- `server/simulator/`: `script.js` decides each ball, `play.js` applies and stores it, `simulator.js` runs the clock and holds the lock
 - `client/`: React app
 - `tests/`: Vitest tests

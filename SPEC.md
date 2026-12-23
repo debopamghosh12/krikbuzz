@@ -175,6 +175,9 @@ The same object is returned by `/balls` and sent over the WebSocket.
 
 - The numbers in these examples show shape only.
 - `over` is the over in progress. Between overs, it is the over about to start.
+- `oldest_seq` is also returned at the top level: the seq of the oldest ball still stored (see B8). Before the first ball it is 1.
+- `dismissal` is `null` for a batter who is not out, otherwise text in scorecard style: `"b S. Pillai"`, `"lbw b S. Pillai"`, `"c R. Das b S. Pillai"`, `"c & b S. Pillai"`, `"st R. Das b S. Pillai"` or `"run out (R. Das)"`.
+- Innings 2 opens as soon as innings 1 ends. After the last ball of a run, the final score and `result` stay until the first ball of the next run.
 - `run_start_seq` is the seq of the first ball of the current run. A client opens the current match with `since = run_start_seq - 1`.
 - `result` is `null` until the run ends, then `{ "winner": "Kolkata Comets", "text": "Kolkata Comets won by 12 runs" }`. `winner` is `null` for a tie.
 
@@ -209,4 +212,14 @@ Over HTTP, a missing `since` means 0.
 - Close code `4404`: unknown match.
 - A missing `since` means live balls only, with no replay.
 - For a valid connection, `{ "type": "hello" }` is the first message.
-- Until the database exists (Checkpoint 1), `demo` is the only known match id.
+- Match ids are looked up in the database. If that lookup fails, the close code is `1011`.
+
+## B8. Retention
+
+- The balls of the current run and the 5 runs before it are kept. When a new run starts, older balls are deleted in the background.
+- `match_runs` rows are never deleted, and `seq` never resets.
+- `/balls` can only return stored balls. If `since` is below `oldest_seq - 1`, the balls in between are gone and the response starts at `oldest_seq`.
+
+## B9. Scoring engine
+
+`buildScorecard(deliveries, teams)` takes the two teams as a second argument, because deliveries do not contain team names or the batting order. The first team bats first.
