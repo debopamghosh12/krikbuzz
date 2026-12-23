@@ -16,20 +16,28 @@ const getRuns = async () =>
   (await db.pool.query('SELECT * FROM match_runs ORDER BY run_id')).rows;
 
 it('two simulators make no duplicates, and one takes over from the other', async () => {
-  const both = [startSimulator(db), startSimulator(db)];
+  const simulators = [startSimulator(db), startSimulator(db)];
   await waitForSeq(db, 50);
-  const holder = both.find((s) => s.emitted.length > 0);
-  const standby = both.find((s) => s !== holder);
-  expect(standby.emitted).toEqual([]);
+  // Stop them in turn, always leaving a fresh one behind. Whichever has the
+  // lock, at least one of these stops takes it from the holder.
+  for (const next of [0, 1]) {
+    await simulators[next].stop();
+    simulators.push(startSimulator(db));
+    await waitForSeq(db, (await lastSeq(db)) + 50);
+  }
+  await Promise.all(simulators.map((s) => s.stop()));
 
-  await holder.stop();
-  const handover = await lastSeq(db);
-  await waitForSeq(db, handover + 50);
-  await standby.stop();
-
-  expect(standby.emitted[0]).toBe(handover + 1);
-  expect([...holder.emitted, ...standby.emitted]).toEqual(oneTo(await lastSeq(db)));
   expect((await storedBalls(db)).map((b) => b.seq)).toEqual(oneTo(await lastSeq(db)));
+});
+
+it('a simulator waiting for the lock announces the balls the other one stores', async () => {
+  const simulators = [startSimulator(db, { tickMs: 100 }), startSimulator(db, { tickMs: 100 })];
+  await waitFor(() => simulators.every((s) => s.emitted.length >= 15), 'both to announce balls');
+  await Promise.all(simulators.map((s) => s.stop()));
+  for (const { emitted } of simulators) {
+    // No gap, no duplicate, in order.
+    expect(emitted).toEqual(emitted.map((_, i) => emitted[0] + i));
+  }
 });
 
 it('seq continues when the match loops, with the next script', async () => {

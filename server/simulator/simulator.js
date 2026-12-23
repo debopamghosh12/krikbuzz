@@ -16,7 +16,8 @@ const SIMULATOR_LOCK_ID = 715002;
 const LOCK_RETRY_MS = 1_000;
 const OLD_RUNS_TO_KEEP = 5; // besides the current one
 
-// events: an EventEmitter that gets a 'ball' event for each stored ball.
+// events: an EventEmitter that gets a 'ball' event for each stored ball, also for
+// balls stored by another server while this one waits for the lock.
 export function createSimulator({ databaseUrl, pool, events, tickMs, matchId = 'demo' }) {
   const stopping = new AbortController();
   let client = null; // the dedicated connection
@@ -34,6 +35,9 @@ export function createSimulator({ databaseUrl, pool, events, tickMs, matchId = '
         client ??= await connect(databaseUrl, tickMs);
         if (!match) {
           if (!(await tryLock(client))) {
+            // Another server is bowling, as during a deploy. Our clients need
+            // its balls too, so announce whatever it has stored.
+            await announceStoredBalls();
             await sleep(LOCK_RETRY_MS);
             continue;
           }
@@ -54,23 +58,33 @@ export function createSimulator({ databaseUrl, pool, events, tickMs, matchId = '
   }
 
   async function loadFromDatabase() {
-    const row = await findMatch(client, matchId);
-    if (!row) throw new Error(`Match ${matchId} does not exist`);
-    const loaded = await loadMatch(client, row);
+    // Includes our own last ball, if its commit succeeded but the reply was lost.
+    await announceStoredBalls();
+    const loaded = await loadMatch(client, await findStoredMatch());
 
     // Keep the rhythm of the balls already stored. If we are late, bowl now,
     // but only one ball: missed ticks are not made up.
     const age = (await getLastBallAge(client, matchId)) ?? tickMs;
     nextTickAt = performance.now() + Math.max(0, tickMs - age);
 
-    // If an earlier commit succeeded but its reply was lost, this is where we
-    // find out, so its event is sent now.
-    if (lastEmittedSeq !== null) {
-      for (const ball of await getBallsSince(client, matchId, lastEmittedSeq)) emit(ball);
-    }
-    lastEmittedSeq = loaded.last_seq;
     match = loaded;
     console.log(`Simulator has the lock, continuing after seq ${match.last_seq}`);
+  }
+
+  async function findStoredMatch() {
+    const row = await findMatch(client, matchId);
+    if (!row) throw new Error(`Match ${matchId} does not exist`);
+    return row;
+  }
+
+  // Emits every stored ball that has not been emitted here yet. The first call
+  // only notes where the match is.
+  async function announceStoredBalls() {
+    if (lastEmittedSeq === null) {
+      lastEmittedSeq = (await findStoredMatch()).last_seq;
+      return;
+    }
+    for (const ball of await getBallsSince(client, matchId, lastEmittedSeq)) emit(ball);
   }
 
   async function tick() {
