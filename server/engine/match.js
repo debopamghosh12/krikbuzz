@@ -61,9 +61,12 @@ export function applyBall(state, delivery) {
 
 // Replays every delivery from zero. Returns the SPEC B4 fields the engine knows.
 export function buildScorecard(deliveries, teams) {
-  let state = createMatch(teams);
-  for (const delivery of deliveries) state = applyBall(state, delivery);
-  return matchView(state);
+  return matchView(replay(deliveries, teams));
+}
+
+// The state after every delivery has been applied, starting from zero.
+export function replay(deliveries, teams) {
+  return deliveries.reduce(applyBall, createMatch(teams));
 }
 
 function newInnings(battingTeam, bowlingTeam) {
