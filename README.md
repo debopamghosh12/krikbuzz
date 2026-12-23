@@ -2,7 +2,7 @@
 
 A real-time cricket match centre. See [SPEC.md](SPEC.md) for the API contract.
 
-Built so far: health check, WebSocket handshake, migration runner and a status page.
+Built so far: health check, WebSocket handshake, migration runner, status page and the scoring engine.
 
 ## Run locally
 
@@ -54,11 +54,22 @@ docker build -t krikbuzz-live .
 docker run --rm -p 3000:3000 krikbuzz-live
 ```
 
+## Scoring rules
+
+T20: 20 overs, 10 wickets, two innings. The first team listed bats first, and each team's first two players open.
+
+Not modelled:
+
+- Free hits: the ball after a no-ball is an ordinary ball.
+- Super overs: a tie is a final result.
+- Retired batters, substitutes, penalty runs, and a bowler replaced during an over.
+- Fours that were all run: 4 off the bat always counts as a four, and 6 as a six.
+
 ## Folders
 
 - `server/`: Express app, WebSocket endpoint, config and start script
 - `server/db/`: migration runner and SQL migrations
-- `server/engine/`: scoring engine (Checkpoint 2)
+- `server/engine/`: scoring engine. `match.js` applies balls, `checks.js` rejects impossible ones, `views.js` builds the JSON shapes
 - `server/simulator/`: ball simulator (Checkpoint 3)
 - `client/`: React app
 - `tests/`: Vitest tests
