@@ -1,35 +1,49 @@
-// The production entry point (npm start): run migrations, then start the server.
+// The production entry point (npm start): run migrations, then start the
+// server and the simulator.
+import { EventEmitter } from 'node:events';
 import { existsSync } from 'node:fs';
 import { loadConfig } from './config.js';
 import { runMigrations } from './db/migrate.js';
+import { createPool } from './db/pool.js';
 import { createServer } from './server.js';
+import { createSimulator } from './simulator/simulator.js';
 
 async function main() {
   // Hosts set real environment variables; .env is for local development.
   if (existsSync('.env')) process.loadEnvFile('.env');
   const config = loadConfig();
 
-  if (config.databaseUrl) {
-    const applied = await runMigrations(config.databaseUrl);
-    console.log(`Migrations done, ${applied.length} applied`);
-  } else {
-    console.log('DATABASE_URL is not set: skipping migrations, running without a database');
-  }
+  const applied = await runMigrations(config.databaseUrl);
+  console.log(`Migrations done, ${applied.length} applied`);
 
-  const server = createServer(config);
+  const pool = createPool(config.databaseUrl);
+  const server = createServer(config, pool);
   const port = await server.listen(config.port);
   console.log(`Krikbuzz Live is listening on port ${port}`);
 
-  for (const signal of ['SIGTERM', 'SIGINT']) {
-    process.once(signal, async () => {
-      console.log(`${signal} received, shutting down`);
-      await server.close();
-      process.exit(0);
-    });
+  const simulator = createSimulator({
+    databaseUrl: config.databaseUrl,
+    pool,
+    events: new EventEmitter(), // Phase 2 will listen here to broadcast balls
+    tickMs: config.ballIntervalMs,
+  });
+  simulator.start();
+
+  let shuttingDown = false;
+  async function shutDown(signal) {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(`${signal} received, shutting down`);
+    await simulator.stop(); // first, so another instance can take over quickly
+    await server.close();
+    await pool.end();
+    process.exit(0);
   }
+  process.on('SIGTERM', shutDown);
+  process.on('SIGINT', shutDown);
 }
 
 main().catch((err) => {
-  console.error('Failed to start:', err);
+  console.error('Failed to start:', err.message || err);
   process.exit(1);
 });

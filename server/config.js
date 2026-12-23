@@ -11,9 +11,13 @@ function positiveInt(env, name, fallback) {
 }
 
 export function loadConfig(env = process.env) {
+  if (!env.DATABASE_URL) {
+    throw new Error('DATABASE_URL is required: set it to a Postgres connection string');
+  }
   return {
     port: positiveInt(env, 'PORT', 3000),
-    databaseUrl: env.DATABASE_URL || null,
+    databaseUrl: env.DATABASE_URL,
     wsPingIntervalMs: positiveInt(env, 'WS_PING_INTERVAL_MS', 30_000),
+    ballIntervalMs: positiveInt(env, 'BALL_INTERVAL_MS', 2_500),
   };
 }
