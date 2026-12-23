@@ -1,7 +1,9 @@
+// Connects the live match to React: load once over HTTP, then follow the balls.
 import { useEffect, useState } from 'react';
+import { createLiveConnection } from './liveConnection.js';
+import { BALLS_KEPT, addBall, needsDetail, updateDetail } from './matchState.js';
 
-const POLL_MS = 2_500;
-const BALLS_SHOWN = 12;
+const LOAD_RETRY_MS = 3_000;
 
 async function getJson(url) {
   const res = await fetch(url);
@@ -11,40 +13,83 @@ async function getJson(url) {
 
 async function loadMatch(matchId) {
   const match = await getJson(`/api/matches/${matchId}`);
-  // The newest balls, but none from before the current run.
-  const since = Math.max(match.run_start_seq - 1, match.last_seq - BALLS_SHOWN);
+  const since = Math.max(match.run_start_seq - 1, match.last_seq - BALLS_KEPT);
   const { balls } = await getJson(`/api/matches/${matchId}/balls?since=${since}`);
-  return { match, balls: balls.slice(-BALLS_SHOWN) };
+  // A ball bowled between the two requests comes over the WebSocket instead.
+  return { match, balls: balls.filter((ball) => ball.seq <= match.last_seq) };
 }
 
-// Polls the match. After a failed poll the last good data stays on screen.
+// data: { match, balls } or null while loading
+// status: from liveConnection
+// problem: text to show, or null
+// news: the latest wicket, for screen readers
 export function useLiveMatch(matchId) {
   const [data, setData] = useState(null);
-  const [failed, setFailed] = useState(false);
+  const [status, setStatus] = useState('connecting');
+  const [problem, setProblem] = useState(null);
+  const [news, setNews] = useState('');
 
   useEffect(() => {
     let active = true;
-    let timer;
+    let connection;
+    let loadTimer;
+    let detailTimer;
+    let latest; // the same as `data`, but readable straight away
 
-    async function poll() {
-      try {
-        const latest = await loadMatch(matchId);
-        if (active) {
-          setData(latest);
-          setFailed(false);
-        }
-      } catch {
-        if (active) setFailed(true);
-      }
-      if (active) timer = setTimeout(poll, POLL_MS);
+    function show(next) {
+      latest = next;
+      setData(next);
     }
 
-    poll();
+    async function load() {
+      try {
+        const loaded = await loadMatch(matchId);
+        if (!active) return;
+        show(loaded);
+        setProblem(null);
+      } catch {
+        if (!active) return;
+        setProblem("Can't reach the server. Trying again…");
+        loadTimer = setTimeout(load, LOAD_RETRY_MS);
+        return;
+      }
+      connection = createLiveConnection({
+        matchId, lastSeq: latest.match.last_seq, onBall, onStatus: setStatus, onError: setProblem,
+      });
+      connection.start();
+    }
+
+    function onBall(ball) {
+      if (needsDetail(latest.match, ball)) refreshSoon();
+      show(addBall(latest, ball));
+      if (ball.wicket) {
+        const { runs, wickets } = ball.score;
+        setNews(`Wicket. ${ball.wicket.player_out} is out. ${runs} for ${wickets}.`);
+      }
+    }
+
+    // Waits a moment, so a replay of many balls causes one request, and at
+    // random, so that all fans do not ask at once when an over ends.
+    function refreshSoon() {
+      clearTimeout(detailTimer);
+      detailTimer = setTimeout(async () => {
+        try {
+          const detail = await getJson(`/api/matches/${matchId}`);
+          if (active) show(updateDetail(latest, detail));
+        } catch {
+          // The score still comes with every ball, and the next over asks again.
+        }
+      }, 100 + Math.random() * 400);
+    }
+
+    load();
     return () => {
       active = false;
-      clearTimeout(timer);
+      clearTimeout(loadTimer);
+      clearTimeout(detailTimer);
+      connection?.stop();
     };
   }, [matchId]);
 
-  return { data, failed };
+  return { data, status, problem, news };
 }

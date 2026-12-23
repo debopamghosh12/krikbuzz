@@ -19,34 +19,32 @@ h1 {
   font-size: 1.5rem;
 }
 
-dl {
-  margin: 0;
-  background: #fff;
-  border: 1px solid #d5ded8;
-  border-radius: 0.5rem;
-}
-
-.row {
-  display: flex;
-  justify-content: space-between;
-  padding: 0.75rem 1rem;
-}
-
-.row + .row {
-  border-top: 1px solid #d5ded8;
-}
-
-dd {
-  margin: 0;
+.status {
+  display: inline-block;
+  margin: 0 0 1rem;
+  padding: 0.25rem 0.75rem;
   font-weight: 600;
+  color: #fff;
+  background: #9a4a00;
+  border-radius: 1rem;
 }
 
-.good {
-  color: #0b6b3a;
+.status.live {
+  background: #0b6b3a;
 }
 
-.waiting {
-  color: #9a4a00;
+.status.offline,
+.status.error {
+  background: #4a4f4c;
+}
+
+/* Hidden on screen, still read out by screen readers. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
 .card {
@@ -69,6 +67,12 @@ h2 {
 h3 {
   margin: 1rem 0 0.5rem;
   font-size: 0.9rem;
+}
+
+h4 {
+  margin: 0.75rem 0 0.375rem;
+  font-size: 0.85rem;
+  font-weight: 500;
 }
 
 .score {

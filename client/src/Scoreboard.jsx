@@ -1,3 +1,5 @@
+import { groupByOver } from './matchState.js';
+
 export default function Scoreboard({ match, balls }) {
   const { teams, batting_team, score, target, result } = match;
   return (
@@ -13,15 +15,20 @@ export default function Scoreboard({ match, balls }) {
       </p>
       {result && <p className="result">{result.text}</p>}
 
-      <h3>Last 12 balls</h3>
+      <h3>Ball by ball, newest first</h3>
       {balls.length === 0 && <p>Waiting for the first ball…</p>}
-      <ol className="balls">
-        {balls.map((ball) => (
-          <li key={ball.seq} className={ball.wicket ? 'wicket' : undefined}>
-            {ballLabel(ball)}
-          </li>
-        ))}
-      </ol>
+      {groupByOver(balls).map((over) => (
+        <div key={over.key} className="over">
+          <h4>Innings {over.innings}, over {over.over}</h4>
+          <ol className="balls">
+            {over.balls.map((ball) => (
+              <li key={ball.seq} data-seq={ball.seq} className={ball.wicket ? 'wicket' : undefined}>
+                {ballLabel(ball)}
+              </li>
+            ))}
+          </ol>
+        </div>
+      ))}
     </section>
   );
 }

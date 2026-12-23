@@ -52,7 +52,7 @@ Any host that runs a Dockerfile and supports WebSockets will work.
 2. Create a web service from this repository, using the `Dockerfile`.
 3. Set `DATABASE_URL`. Use a direct connection, not a transaction pooler such as PgBouncer, because the simulator holds a session lock. Add `?sslmode=require` if the provider needs TLS. Most hosts set `PORT` themselves.
 4. Set the health check path to `/api/health`.
-5. Open the site. The score should change every few seconds, and the two status rows should read `ok` and `connected`.
+5. Open the site. The status should turn to `Live` within a few seconds, and the score should change with every ball.
 
 The container runs migrations and then starts the server. Use a plan that does not sleep when idle, because the demo match must always be live.
 
@@ -82,6 +82,8 @@ docker run --rm -p 3000:3000 --network krikbuzz_default \
 
 The hub remembers the last seq it sent to each client and only ever sends the next one. If a live ball arrives with a gap before it, the missing balls are fetched first. That covers a deploy, when the old server is still bowling and the new one already has clients: the new server also announces the balls the old one stores, about once a second.
 
+On the client, `client/src/liveConnection.js` remembers the seq of the last good ball. If the connection closes, nothing arrives for 8 seconds, or a seq is skipped, it drops the socket and connects again with `since=<that seq>`.
+
 ### Retention
 
 The demo produces about 35,000 balls a day. Sending them all for `since=0` would freeze a small server, and they would slowly fill the database. So only the current run and the 5 before it keep their balls, roughly 1,500 in all. Older balls are deleted in the background when a new run starts. The `match_runs` row of every run, with its script and result, is kept.
@@ -108,5 +110,5 @@ Not modelled:
 - `server/simulator/`: `script.js` decides each ball, `play.js` applies and stores it, `simulator.js` runs the clock and holds the lock
 - `server/ws.js`, `server/hub.js`: WebSocket connections, and live balls and replay
 - `scripts/`: load test
-- `client/`: React app
+- `client/`: React app. `liveConnection.js` keeps the connection, `matchState.js` updates the score and balls, `useLiveMatch.js` joins them to React
 - `tests/`: Vitest tests
