@@ -1,0 +1,212 @@
+# Krikbuzz Live: specification
+
+- **Part A** is the assignment as given. It always wins.
+- **Part B** is our own decisions for things Part A leaves open. The assignment's tests may not know these names, so nothing in Part B may change a path or field named in Part A.
+
+---
+
+# Part A: Assignment (as given)
+
+## Krikbuzz Live: a live cricket match centre with AI
+
+### Overview
+
+India watches cricket on its phone. When a match is on, millions of fans open the same screen at the same second: the score must update in under a second for everyone, a fan who loses network must catch up without missing a ball, and the app should feel alive with commentary, predictions and chat. Build Krikbuzz Live: a real-time match centre that any fan would keep open through a match.
+
+### Architecture expected
+
+- Web client (mobile-first) with a live scoreboard, ball-by-ball feed, predictions, leaderboard, fan chat and "Ask the match".
+- API (auth, matches, predictions, chat, ask) and a WebSocket hub that fans out every ball to every connected fan.
+- A ball simulator (you build it) that drives an always-live demo match with id `demo`, at least one ball every 3 seconds, looping forever.
+- Persistent storage for users, balls, predictions and chat. An LLM for commentary, Q&A and moderation (Gemini, Groq, OpenRouter, Bedrock...).
+
+### Tech stack
+
+Any. Suggested: Next.js or React, Node (Express or NestJS) or Python (FastAPI) or Java (Spring Boot), Postgres or MongoDB, ws / Socket.IO / native WebSockets, Redis for pub/sub if you scale out.
+
+### Required contract (our tests use it)
+
+- `GET /api/health` → `{ "status": "ok" }`
+- `POST /api/auth/signup` `{email,password,name}` and `POST /api/auth/login` `{email,password}` → `{ "token": "...", "user": {...} }`. Bearer token auth.
+- `GET /api/matches`; `GET /api/matches/:id/balls?since=<seq>` → `{ "balls": [...] }` every ball after seq.
+- WebSocket at `/ws?matchId=<id>&since=<seq>`; every ball is a JSON message with `"type": "ball"` and an increasing integer `"seq"`.
+- `POST /api/matches/:id/predictions` `{innings, over, bucket}` with bucket `0-5`, `6-10` or `11+`.
+- `GET /api/matches/:id/leaderboard`; `POST /api/matches/:id/chat` `{text}`; `POST /api/matches/:id/ask` `{question}` → `{ "answer": "..." }`.
+- `POST /api/matches/:id/simulate` is admin only.
+
+### Core requirements
+
+#### Mandatory
+
+- **M1 Auth and roles:** sign up and log in; roles fan and admin enforced on the server.
+- **M2 Live feed:** every delivery stored with a sequence number; scoreboard with runs, wickets, overs (legal balls only) and run rate, correct to the ball.
+- **M3 Realtime:** WebSocket fan-out to every fan of a match within 1 second; a reconnecting client sends its last seq and gets every missed ball, in order, before live ones.
+- **M4 Predictions:** before each over, fans predict the runs bucket for the next over. Locked when the over starts, one prediction per fan per over, scored after the over (10 for the right bucket, 3 for the next one), live leaderboard.
+- **M5 Fan chat:** realtime chat per match, a rate limit (5 messages per 10 seconds), and AI moderation that blocks abuse (HTTP 422).
+- **M6 AI:** (a) one line of AI commentary for every ball, generated from the ball data only and never blocking the live feed; (b) "Ask the match" answers questions like "who is the top scorer?" from your stored data, never inventing a number, and refusing what the data can't answer.
+- **M7 Product quality:** responsive mobile UI, loading, empty and error states, keyboard and screen-reader basics.
+
+#### Good to have
+
+- **G1** Scale the WebSocket hub across 2 instances with Redis pub/sub.
+- **G2** An AI innings summary with 3 highlights when an innings ends.
+
+#### Bonus
+
+Push notifications for wickets. A PWA that works offline for the scorecard. Voice "Ask the match".
+
+### Evaluation checklist
+
+| Area | What we look for | Points |
+|---|---|---|
+| Auth and roles | Secure auth, roles on the server | 10 |
+| Live feed and data model | Sequenced balls, replay, correct scorecard | 12 |
+| Realtime | Our test: 50 clients on your live link, every ball to every client within 1 s; reconnect replay | 20 |
+| Predictions and leaderboard | Locking, scoring, no double predictions | 15 |
+| Fan chat | Realtime, rate limit, AI moderation | 10 |
+| AI features | Grounded commentary and answers, guardrails | 18 |
+| Engineering | Contract tests, unit tests, docs, commits, UX | 15 |
+| Bonus | Any bonus feature, working live | +30 |
+
+Walkthrough will ask about: how a reconnecting fan gets missed balls, how you stop the AI from inventing stats, and what breaks first at 100,000 fans.
+
+---
+
+# Part B: Our decisions
+
+## B1. Naming
+
+JSON fields and database columns use `snake_case`. The only exceptions are names fixed by Part A, such as the `matchId` query parameter.
+
+## B2. Ball
+
+The same object is returned by `/balls` and sent over the WebSocket.
+
+```json
+{
+  "type": "ball",
+  "seq": 1042,
+  "match_id": "demo",
+  "run_id": 5,
+  "innings": 1,
+  "over": 15,
+  "delivery": 3,
+  "is_legal": true,
+  "batter": "A. Rao",
+  "non_striker": "K. Menon",
+  "bowler": "S. Pillai",
+  "runs": 1,
+  "batter_runs": 1,
+  "extras": { "wides": 0, "no_balls": 0, "byes": 0, "leg_byes": 0 },
+  "wicket": null,
+  "score": { "runs": 118, "wickets": 4, "overs": "14.3", "run_rate": 8.14 },
+  "created_at": "2026-12-23T14:30:00.000Z"
+}
+```
+
+- `over` is 1-based. `delivery` counts every delivery in the over from 1, including wides and no-balls.
+- `runs` is the total for the delivery: `batter_runs` plus all extras.
+- `batter` and `non_striker` are the players at each end before the ball is bowled.
+- `score` is the innings score after the ball. `run_rate` is rounded to 2 decimals.
+- `wicket` is `null` or `{ "kind": "caught", "player_out": "A. Rao", "fielder": "R. Das" }`.
+- `kind` is `bowled`, `caught`, `lbw`, `stumped` or `run_out`. `fielder` is `null` when it does not apply.
+- Player names are unique within a match, so they identify players.
+
+## B3. Match list
+
+`GET /api/matches`
+
+```json
+{
+  "matches": [
+    {
+      "id": "demo",
+      "status": "live",
+      "teams": ["Kolkata Comets", "Mumbai Mariners"],
+      "run_id": 5,
+      "innings": 1,
+      "batting_team": "Kolkata Comets",
+      "score": { "runs": 118, "wickets": 4, "overs": "14.3", "run_rate": 8.14 },
+      "target": null,
+      "last_seq": 1042
+    }
+  ]
+}
+```
+
+## B4. Match detail
+
+`GET /api/matches/:id` returns every field of a match list item at the top level, plus:
+
+```json
+{
+  "over": 15,
+  "run_start_seq": 925,
+  "result": null,
+  "scorecard": {
+    "innings": [
+      {
+        "innings": 1,
+        "batting_team": "Kolkata Comets",
+        "bowling_team": "Mumbai Mariners",
+        "runs": 118,
+        "wickets": 4,
+        "legal_balls": 87,
+        "overs": "14.3",
+        "run_rate": 8.14,
+        "extras": { "wides": 5, "no_balls": 1, "byes": 0, "leg_byes": 2, "total": 8 },
+        "batting": [
+          { "name": "A. Rao", "runs": 42, "balls": 30, "fours": 4, "sixes": 1, "strike_rate": 140, "out": false, "dismissal": null }
+        ],
+        "bowling": [
+          { "name": "S. Pillai", "legal_balls": 15, "overs": "2.3", "runs": 21, "wickets": 1, "economy": 8.4 }
+        ],
+        "fall_of_wickets": [
+          { "wicket": 1, "runs": 23, "overs": "3.2", "player": "V. Nair" }
+        ],
+        "striker": "A. Rao",
+        "non_striker": "K. Menon",
+        "bowler": "S. Pillai"
+      }
+    ]
+  }
+}
+```
+
+- The numbers in these examples show shape only.
+- `over` is the over in progress. Between overs, it is the over about to start.
+- `run_start_seq` is the seq of the first ball of the current run. A client opens the current match with `since = run_start_seq - 1`.
+- `result` is `null` until the run ends, then `{ "winner": "Kolkata Comets", "text": "Kolkata Comets won by 12 runs" }`. `winner` is `null` for a tie.
+
+## B5. Cricket details
+
+- When a batter is out, the new batter takes the end of the player who was out. After a run-out, first apply the strike change for completed runs.
+- On the last ball of an over, the new batter comes in first, then the ends swap.
+- A stumping can happen on a wide. It is credited to the bowler.
+- Free hits and super overs are not modelled.
+
+## B6. HTTP errors
+
+Every error returns `{ "error": "Human-readable message" }`.
+
+| Status | When |
+|---|---|
+| 400 | Invalid input, including a `since` that is not an integer of 0 or more |
+| 401 | Missing or invalid token |
+| 403 | Logged in without the required role |
+| 404 | Unknown match or unknown `/api` route |
+| 409 | Duplicate prediction, or prediction for an over that has started |
+| 422 | Chat message blocked by moderation |
+| 429 | Chat rate limit exceeded |
+| 500 | Unexpected error, with no internal details in the response |
+
+Over HTTP, a missing `since` means 0.
+
+## B7. WebSocket edge cases
+
+- For bad input, accept the connection, send `{ "type": "error", "error": "..." }`, then close it.
+- Close code `4400`: missing `matchId`, or an invalid `since`.
+- Close code `4404`: unknown match.
+- A missing `since` means live balls only, with no replay.
+- For a valid connection, `{ "type": "hello" }` is the first message.
+- Until the database exists (Checkpoint 1), `demo` is the only known match id.
