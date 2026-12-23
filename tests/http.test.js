@@ -6,7 +6,9 @@ describe('HTTP API', () => {
   let baseUrl;
 
   beforeAll(async () => {
-    server = createServer({ wsPingIntervalMs: 30_000 });
+    // A database that always fails: health must not need it.
+    const brokenPool = { query: () => Promise.reject(new Error('secret database detail')) };
+    server = createServer({ wsPingIntervalMs: 30_000 }, brokenPool);
     baseUrl = `http://localhost:${await server.listen(0)}`;
   });
   afterAll(() => server.close());
@@ -27,5 +29,17 @@ describe('HTTP API', () => {
     const res = await fetch(`${baseUrl}/%E0%A4%A`);
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ error: 'Not found' });
+  });
+
+  it('a malformed match id returns a JSON 400', async () => {
+    const res = await fetch(`${baseUrl}/api/matches/%E0%A4%A`);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'Invalid request' });
+  });
+
+  it('a database failure returns a JSON 500 with no internal details', async () => {
+    const res = await fetch(`${baseUrl}/api/matches`);
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: 'Internal server error' });
   });
 });

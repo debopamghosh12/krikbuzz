@@ -2,6 +2,8 @@
 // so tests never touch development data or each other.
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
+import { runMigrations } from '../../server/db/migrate.js';
+import { createPool } from '../../server/db/pool.js';
 
 const ADMIN_URL =
   process.env.TEST_DATABASE_URL || 'postgres://krikbuzz:krikbuzz@localhost:15432/krikbuzz';
@@ -15,6 +17,21 @@ export async function createTestDatabase() {
   return {
     url: url.href,
     drop: () => runAsAdmin(`DROP DATABASE ${name} WITH (FORCE)`),
+  };
+}
+
+// The same, with the real tables, the demo match and an open pool.
+export async function createMigratedDatabase() {
+  const db = await createTestDatabase();
+  await runMigrations(db.url);
+  const pool = createPool(db.url);
+  return {
+    url: db.url,
+    pool,
+    async drop() {
+      await pool.end();
+      await db.drop();
+    },
   };
 }
 

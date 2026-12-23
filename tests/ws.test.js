@@ -1,18 +1,24 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { createServer } from '../server/server.js';
+import { createMigratedDatabase } from './helpers/db.js';
 
 const PING_INTERVAL_MS = 50;
 
 describe('WebSocket /ws', () => {
+  let db;
   let server;
   let baseUrl;
 
   beforeAll(async () => {
-    server = createServer({ wsPingIntervalMs: PING_INTERVAL_MS });
+    db = await createMigratedDatabase();
+    server = createServer({ wsPingIntervalMs: PING_INTERVAL_MS }, db.pool);
     baseUrl = `ws://localhost:${await server.listen(0)}`;
   });
-  afterAll(() => server.close());
+  afterAll(async () => {
+    await server?.close();
+    await db?.drop();
+  });
 
   // Records everything until the server closes the connection.
   function connectUntilClosed(path) {
