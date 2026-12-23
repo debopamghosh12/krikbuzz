@@ -152,7 +152,7 @@ async function main() {
   const total = { expected: 0, missing: 0, duplicates: 0, outOfOrder: 0, different: 0, replayed: 0 };
   const latencies = [];
   const arrivals = new Map(); // seq -> arrival times of the live copies
-  const slowest = new Map(); // seq -> its highest latency
+  const slowest = new Map(); // seq -> { latency, createdAt } of its slowest copy
   for (const client of joined) {
     const seen = new Set();
     let highest = client.startSeq;
@@ -170,7 +170,9 @@ async function main() {
       }
       const latency = ball.arrivedAt + clock.offset - ball.createdAt;
       latencies.push(latency);
-      slowest.set(ball.seq, Math.max(latency, slowest.get(ball.seq) ?? 0));
+      if (!(slowest.get(ball.seq)?.latency >= latency)) {
+        slowest.set(ball.seq, { latency, createdAt: ball.createdAt });
+      }
       arrivals.set(ball.seq, [...(arrivals.get(ball.seq) ?? []), ball.arrivedAt]);
     }
     for (const seq of stored.keys()) {
@@ -184,8 +186,9 @@ async function main() {
   const inTime = latencies.filter((latency) => latency <= LATE_MS).length;
   const spreads = [...arrivals.values()]
     .map((times) => Math.max(...times) - Math.min(...times)).sort(byNumber);
-  const slowestBalls = [...slowest].sort((a, b) => b[1] - a[1]).slice(0, 3)
-    .map(([seq, latency]) => `seq ${seq} ${ms(latency)}`).join(', ');
+  const slowestBalls = [...slowest].sort((a, b) => b[1].latency - a[1].latency).slice(0, 3)
+    .map(([seq, { latency, createdAt }]) =>
+      `seq ${seq} ${ms(latency)} (${new Date(createdAt).toISOString().slice(11, 19)})`).join(', ');
   const sum = (field) => clients.reduce((n, client) => n + client[field], 0);
   const lost = sum('lostConnections');
   const failed = sum('failedConnects');
