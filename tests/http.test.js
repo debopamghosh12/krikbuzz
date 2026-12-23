@@ -6,10 +6,17 @@ describe('HTTP API', () => {
   let baseUrl;
 
   beforeAll(async () => {
-    // A database that always fails: health must not need it.
-    const brokenPool = { query: () => Promise.reject(new Error('secret database detail')) };
-    server = createServer({ wsPingIntervalMs: 30_000 }, brokenPool);
+    // A database that fails as soon as the server is up: health must not need it.
+    let broken = false;
+    const pool = {
+      async query() {
+        if (broken) throw new Error('secret database detail');
+        return { rows: [] };
+      },
+    };
+    server = createServer({ wsPingIntervalMs: 30_000 }, pool);
     baseUrl = `http://localhost:${await server.listen(0)}`;
+    broken = true;
   });
   afterAll(() => server.close());
 
