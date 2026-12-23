@@ -1,0 +1,50 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color: #14231b;
+  background: #f3f6f4;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  max-width: 30rem;
+  margin: 0 auto;
+  padding: 1.5rem 1rem;
+}
+
+h1 {
+  margin: 0 0 1rem;
+  font-size: 1.5rem;
+}
+
+dl {
+  margin: 0;
+  background: #fff;
+  border: 1px solid #d5ded8;
+  border-radius: 0.5rem;
+}
+
+.row {
+  display: flex;
+  justify-content: space-between;
+  padding: 0.75rem 1rem;
+}
+
+.row + .row {
+  border-top: 1px solid #d5ded8;
+}
+
+dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.good {
+  color: #0b6b3a;
+}
+
+.waiting {
+  color: #9a4a00;
+}
