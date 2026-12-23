@@ -1,0 +1,37 @@
+// The Express app: the JSON API plus the built React client.
+import { fileURLToPath } from 'node:url';
+import express from 'express';
+
+const CLIENT_DIR = fileURLToPath(new URL('../client/dist', import.meta.url));
+
+export function createApp() {
+  const app = express();
+  app.disable('x-powered-by');
+
+  app.get('/api/health', (req, res) => {
+    res.json({ status: 'ok' });
+  });
+
+  // An unknown /api route must be a JSON 404, so it never reaches the client files.
+  app.use('/api', (req, res) => {
+    res.status(404).json({ error: 'Not found' });
+  });
+
+  app.use(express.static(CLIENT_DIR));
+
+  app.use((req, res) => {
+    res.status(404).json({ error: 'Not found' });
+  });
+
+  // Express recognises an error handler by its four arguments.
+  app.use((err, req, res, next) => {
+    if (res.headersSent) return next(err);
+    if (err.status >= 400 && err.status < 500) {
+      return res.status(err.status).json({ error: 'Invalid request' });
+    }
+    console.error('Unexpected error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  });
+
+  return app;
+}
