@@ -1,16 +1,19 @@
 // The Express app: the JSON API plus the built React client.
 import { fileURLToPath } from 'node:url';
 import express from 'express';
+import { createMatchRoutes } from './routes/matches.js';
 
 const CLIENT_DIR = fileURLToPath(new URL('../client/dist', import.meta.url));
 
-export function createApp() {
+export function createApp(pool) {
   const app = express();
   app.disable('x-powered-by');
 
   app.get('/api/health', (req, res) => {
     res.json({ status: 'ok' });
   });
+
+  app.use('/api/matches', createMatchRoutes(pool));
 
   // An unknown /api route must be a JSON 404, so it never reaches the client files.
   app.use('/api', (req, res) => {

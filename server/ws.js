@@ -1,21 +1,20 @@
 // The WebSocket endpoint: /ws?matchId=<id>&since=<seq>
 import { WebSocketServer } from 'ws';
+import { findMatch } from './db/store.js';
 import { parseSince } from './validate.js';
 
 const CLOSE_BAD_REQUEST = 4400;
 const CLOSE_UNKNOWN_MATCH = 4404;
+const CLOSE_SERVER_ERROR = 1011; // the standard code for an unexpected error
 
-// Until matches live in the database (Checkpoint 3), demo is the only one.
-const KNOWN_MATCH_IDS = new Set(['demo']);
-
-export function attachWebSocket(httpServer, { pingIntervalMs }) {
+export function attachWebSocket(httpServer, pool, { pingIntervalMs }) {
   const wss = new WebSocketServer({
     server: httpServer,
     path: '/ws',
     maxPayload: 16 * 1024,
   });
 
-  wss.on('connection', (socket, req) => {
+  wss.on('connection', async (socket, req) => {
     // Without a listener, a socket error would crash the process.
     socket.on('error', (err) => console.error('WebSocket error:', err.message));
 
@@ -24,7 +23,7 @@ export function attachWebSocket(httpServer, { pingIntervalMs }) {
       socket.isAlive = true;
     });
 
-    const problem = checkRequest(req.url);
+    const problem = await checkRequest(pool, req.url);
     if (problem) {
       send(socket, { type: 'error', error: problem.error });
       socket.close(problem.code, problem.error);
@@ -52,7 +51,7 @@ export function attachWebSocket(httpServer, { pingIntervalMs }) {
 }
 
 // Returns null when the request is valid, otherwise the close code and message.
-function checkRequest(url) {
+async function checkRequest(pool, url) {
   const params = new URL(url, 'http://localhost').searchParams;
   const matchId = params.get('matchId');
   const since = params.get('since');
@@ -63,10 +62,13 @@ function checkRequest(url) {
   if (since !== null && parseSince(since) === null) {
     return { code: CLOSE_BAD_REQUEST, error: 'since must be an integer of 0 or more' };
   }
-  if (!KNOWN_MATCH_IDS.has(matchId)) {
-    return { code: CLOSE_UNKNOWN_MATCH, error: 'Unknown match' };
+  try {
+    const match = await findMatch(pool, matchId);
+    return match ? null : { code: CLOSE_UNKNOWN_MATCH, error: 'Unknown match' };
+  } catch (err) {
+    console.error('WebSocket match lookup failed:', err.message);
+    return { code: CLOSE_SERVER_ERROR, error: 'Internal server error' };
   }
-  return null;
 }
 
 function send(socket, message) {

@@ -3,9 +3,9 @@ import http from 'node:http';
 import { createApp } from './app.js';
 import { attachWebSocket } from './ws.js';
 
-export function createServer(config) {
-  const httpServer = http.createServer(createApp());
-  const wss = attachWebSocket(httpServer, { pingIntervalMs: config.wsPingIntervalMs });
+export function createServer(config, pool) {
+  const httpServer = http.createServer(createApp(pool));
+  const wss = attachWebSocket(httpServer, pool, { pingIntervalMs: config.wsPingIntervalMs });
 
   function listen(port) {
     return new Promise((resolve, reject) => {
