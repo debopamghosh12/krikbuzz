@@ -86,8 +86,10 @@ async function checkRequest(pool, url) {
   }
 }
 
+// An error message tells the client that trying again will not help. Our own
+// failures are temporary, so for those it only sees the close and reconnects.
 function refuse(socket, { code, error }) {
-  socket.send(JSON.stringify({ type: 'error', error }));
+  if (code !== CLOSE_SERVER_ERROR) socket.send(JSON.stringify({ type: 'error', error }));
   socket.close(code, error);
 }
 

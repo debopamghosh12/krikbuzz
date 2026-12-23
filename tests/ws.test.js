@@ -63,6 +63,21 @@ describe('WebSocket /ws', () => {
     expect(result.messages).toEqual([{ type: 'error', error: expect.any(String) }]);
   });
 
+  it('a failed match lookup closes with 1011 and no error message, so clients retry', async () => {
+    let broken = false;
+    const pool = {
+      query: (...args) => (broken ? Promise.reject(new Error('database is away')) : db.pool.query(...args)),
+    };
+    const failing = createServer({ wsPingIntervalMs: 30_000 }, pool);
+    const socket = new WebSocket(`ws://localhost:${await failing.listen(0)}/ws?matchId=demo`);
+    broken = true;
+    const messages = [];
+    socket.on('message', (data) => messages.push(data));
+    expect(await new Promise((resolve) => socket.on('close', resolve))).toBe(1011);
+    expect(messages).toEqual([]);
+    await failing.close();
+  });
+
   it('keeps a client that answers pings', async () => {
     const { socket } = await connectUntilFirstMessage('/ws?matchId=demo');
     await new Promise((resolve) => setTimeout(resolve, PING_INTERVAL_MS * 5));

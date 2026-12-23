@@ -219,7 +219,7 @@ Over HTTP, a missing `since` means 0.
 - A client that reads too slowly is disconnected without a close code. It should reconnect with its last seq.
 - When the server shuts down, the close code is `1001`.
 - If a closing connection has not ended within 2 seconds, the server drops it.
-- Match ids are looked up in the database. If that lookup fails, the close code is `1011`.
+- Match ids are looked up in the database. If that lookup fails, the close code is `1011`, without an error message, because it is temporary. A client stops after an `error` message and retries after any other close.
 
 ## B8. Retention
 
