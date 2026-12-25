@@ -2,6 +2,7 @@
 // server and the simulator.
 import { EventEmitter } from 'node:events';
 import { existsSync } from 'node:fs';
+import { warmUpAi } from './ai/client.js';
 import { setUpAdmin } from './auth/admin.js';
 import { loadConfig } from './config.js';
 import { runMigrations } from './db/migrate.js';
@@ -13,6 +14,7 @@ async function main() {
   // Hosts set real environment variables; .env is for local development.
   if (existsSync('.env')) process.loadEnvFile('.env');
   const config = loadConfig();
+  warmUpAi(config.ai); // not awaited: a slow provider must not hold up the start
 
   const applied = await runMigrations(config.databaseUrl);
   console.log(`Migrations done, ${applied.length} applied`);
