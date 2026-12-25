@@ -1,20 +1,15 @@
 // Connects the live match to React: load once over HTTP, then follow the balls.
 import { useEffect, useState } from 'react';
+import { callApi } from './api.js';
 import { createLiveConnection } from './liveConnection.js';
 import { BALLS_KEPT, addBall, needsDetail, updateDetail } from './matchState.js';
 
 const LOAD_RETRY_MS = 3_000;
 
-async function getJson(url) {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`${url} returned ${res.status}`);
-  return res.json();
-}
-
 async function loadMatch(matchId) {
-  const match = await getJson(`/api/matches/${matchId}`);
+  const match = await callApi(`/api/matches/${matchId}`);
   const since = Math.max(match.run_start_seq - 1, match.last_seq - BALLS_KEPT);
-  const { balls } = await getJson(`/api/matches/${matchId}/balls?since=${since}`);
+  const { balls } = await callApi(`/api/matches/${matchId}/balls?since=${since}`);
   // A ball bowled between the two requests comes over the WebSocket instead.
   return { match, balls: balls.filter((ball) => ball.seq <= match.last_seq) };
 }
@@ -74,7 +69,7 @@ export function useLiveMatch(matchId) {
       clearTimeout(detailTimer);
       detailTimer = setTimeout(async () => {
         try {
-          const detail = await getJson(`/api/matches/${matchId}`);
+          const detail = await callApi(`/api/matches/${matchId}`);
           if (active) show(updateDetail(latest, detail));
         } catch {
           // The score still comes with every ball, and the next over asks again.

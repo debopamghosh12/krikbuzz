@@ -115,3 +115,24 @@ h4 {
 .error {
   color: #a32020;
 }
+
+.account {
+  margin: 0 0 1rem;
+}
+
+.account form {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.account label {
+  display: grid;
+  gap: 0.25rem;
+}
+
+button,
+input {
+  padding: 0.5rem 0.75rem;
+  font: inherit;
+}

@@ -1,5 +1,7 @@
+import AuthPanel from './AuthPanel.jsx';
 import Scoreboard from './Scoreboard.jsx';
 import { useLiveMatch } from './useLiveMatch.js';
+import { useSession } from './useSession.js';
 
 const STATUS_TEXT = {
   connecting: 'Connecting',
@@ -11,10 +13,12 @@ const STATUS_TEXT = {
 
 export default function App() {
   const { data, status, problem, news } = useLiveMatch('demo');
+  const session = useSession();
 
   return (
     <main>
       <h1>Krikbuzz Live</h1>
+      <AuthPanel session={session} />
       {problem && <p className="error" role="alert">{problem}</p>}
       {!data && !problem && <p>Loading the match…</p>}
       {data && (
