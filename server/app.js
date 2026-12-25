@@ -3,12 +3,13 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { TooBusyError } from './queue.js';
 import { createAuthRoutes } from './routes/auth.js';
+import { createChatRoutes } from './routes/chat.js';
 import { createMatchRoutes } from './routes/matches.js';
 import { createPredictionRoutes } from './routes/predictions.js';
 
 const CLIENT_DIR = fileURLToPath(new URL('../client/dist', import.meta.url));
 
-export function createApp({ pool, jwtSecret, simulator }) {
+export function createApp({ pool, jwtSecret, simulator, hub, ai }) {
   const app = express();
   app.disable('x-powered-by');
 
@@ -20,6 +21,7 @@ export function createApp({ pool, jwtSecret, simulator }) {
   app.use('/api/auth', createAuthRoutes(pool, jwtSecret));
   app.use('/api/matches', createMatchRoutes({ pool, jwtSecret, simulator }));
   app.use('/api/matches', createPredictionRoutes(pool, jwtSecret));
+  app.use('/api/matches', createChatRoutes({ pool, jwtSecret, hub, ai }));
 
   // An unknown /api route must be a JSON 404, so it never reaches the client files.
   app.use('/api', (req, res) => {

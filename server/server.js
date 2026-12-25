@@ -1,6 +1,7 @@
 // Puts the Express app and the WebSocket endpoint on one HTTP server.
 import { EventEmitter } from 'node:events';
 import http from 'node:http';
+import { createAi } from './ai/client.js';
 import { createApp } from './app.js';
 import { createHub } from './hub.js';
 import { createScorer } from './predictions/scorer.js';
@@ -12,7 +13,9 @@ import { attachWebSocket } from './ws.js';
 export function createServer(config, pool, events = new EventEmitter(), simulator = null) {
   const hub = createHub(pool, events);
   const scorer = createScorer(pool, events, hub);
-  const httpServer = http.createServer(createApp({ pool, jwtSecret: config.jwtSecret, simulator }));
+  const ai = createAi(config.ai);
+  const app = createApp({ pool, jwtSecret: config.jwtSecret, simulator, hub, ai });
+  const httpServer = http.createServer(app);
   const { wss, close: closeWebSockets } = attachWebSocket(httpServer, pool, hub, {
     pingIntervalMs: config.wsPingIntervalMs,
   });
