@@ -15,7 +15,8 @@ vi.mock('bcrypt', () => ({
     },
   },
 }));
-const { TooBusyError, hashPassword } = await import('../../server/auth/passwords.js');
+const { hashPassword } = await import('../../server/auth/passwords.js');
+const { TooBusyError } = await import('../../server/queue.js');
 const { createLoginLimit } = await import('../../server/auth/login-limit.js');
 
 it('runs one hash at a time, in order, and survives a failure', async () => {
