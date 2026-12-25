@@ -13,7 +13,8 @@
     "start": "node server/start.js",
     "db:up": "docker compose up -d --wait",
     "test": "vitest run",
-    "loadtest": "node scripts/loadtest.js"
+    "loadtest": "node scripts/loadtest.js",
+    "ai:check": "node scripts/ai-check.js"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",

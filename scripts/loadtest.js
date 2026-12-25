@@ -6,7 +6,8 @@
 // --signups 20 also makes 20 new users sign up at the same moment, half-way.
 // --predict logs every client in and predicts each next over, all within 2.5 s
 // of an over's first ball, and reads the points after it, as the page does.
-// Users made by both options stay in the database: loadtest-...@example.com.
+// --chat logs every client in and sends a chat message from each every 10 s.
+// Users made by these options stay in the database: loadtest-...@example.com.
 //
 // Every client is connected before the measured period starts, and connected
 // again before it ends. So deliveries must equal balls x clients exactly.
@@ -29,6 +30,7 @@ const { values: options } = parseArgs({
     runs: { type: 'string', default: '1' },
     signups: { type: 'string', default: '0' },
     predict: { type: 'boolean', default: false },
+    chat: { type: 'boolean', default: false },
   },
 });
 const baseUrl = options.url.replace(/\/+$/, '');
@@ -56,7 +58,7 @@ function createClient(run) {
     plannedDrops: 0,
     lostConnections: 0, // closed without us asking
     failedConnects: 0,
-    token: null, // only with --predict
+    token: null, // only with --predict or --chat
   };
 }
 
@@ -89,10 +91,12 @@ function open(client) {
         arrivedAt,
         live: message.seq > liveAfter,
       });
-      if (client.token && message.seq > liveAfter && message.delivery === 1) predictNext(client, message);
+      if (options.predict && message.seq > liveAfter && message.delivery === 1) predictNext(client, message);
     } else if (message.type === 'over_result') {
       run.overResults += 1;
-      if (client.token) readPoints(client);
+      if (options.predict) readPoints(client);
+    } else if (message.type === 'chat') {
+      run.chatDeliveries += 1;
     } else if (message.type === 'pong') {
       const roundTrip = arrivedAt - message.t;
       if (roundTrip < run.clock.roundTrip) {
@@ -161,6 +165,17 @@ async function readPoints(client) {
   await timedFetch(client.run.reads, `/api/matches/${MATCH_ID}/predictions/me`, { token: client.token });
 }
 
+async function chat(client) {
+  await pause(Math.random() * 10_000);
+  while (client.run.active) {
+    // A different text each time, so that no moderation decision is reused.
+    timedFetch(client.run.messages, `/api/matches/${MATCH_ID}/chat`, {
+      token: client.token, body: { text: `What a match! ${randomUUID().slice(0, 8)}` },
+    });
+    await pause(10_000);
+  }
+}
+
 // Adds { status, took } to `requests` and returns the JSON answer.
 async function timedFetch(requests, path, { token, body }) {
   const start = Date.now();
@@ -195,10 +210,12 @@ async function runTest() {
     predictions: [], // requests: { status, took }
     reads: [],
     overResults: 0,
+    messages: [],
+    chatDeliveries: 0,
   };
   const clients = Array.from({ length: clientCount }, () => createClient(run));
   try {
-    if (options.predict) await logEveryoneIn(clients);
+    if (options.predict || options.chat) await logEveryoneIn(clients);
     clients.forEach(open);
     await waitUntil(() => clients.every((c) => c.connected), CONNECT_LIMIT_MS);
     console.log(`Connected ${clients.filter((c) => c.connected).length} of ${clientCount}`);
@@ -207,6 +224,7 @@ async function runTest() {
     const startSeq = await getLastSeq();
     measureClock(clients.at(-1)); // the churning clients are the first ones
     const churning = clients.slice(0, churnCount).map(churn);
+    if (options.chat) clients.forEach(chat);
     const signups = signUpUsers();
     await pause(seconds * 1_000);
     await Promise.all([...churning, signups]);
@@ -220,6 +238,10 @@ async function runTest() {
       console.log(`Predictions: ${describe(run.predictions)}`);
       console.log(`Reading own predictions: ${describe(run.reads)}`);
       console.log(`Over results received: ${run.overResults}`);
+    }
+    if (options.chat) {
+      console.log(`Chat messages: ${describe(run.messages)}`);
+      console.log(`Chat deliveries: ${run.chatDeliveries}`);
     }
     return compare(clients, balls.filter((ball) => ball.seq <= endSeq), run.clock);
   } finally {
