@@ -287,3 +287,25 @@ After each over, everyone watching gets this WebSocket message:
 
 - `leaderboard` is the top 10 of the current run.
 - It has no `seq` and is not replayed. After a reconnect, a client reads the two GET endpoints. It can be repeated when another server takes over.
+
+## B12. Fan chat
+
+| Request | Answer |
+|---|---|
+| `POST /api/matches/:id/chat` `{text}`, login required | 201 `{ "message": {...} }` |
+| `GET /api/matches/:id/chat` | 200 `{ "messages": [...] }`, the newest 50, oldest first |
+
+A message is `{ "id": 12, "user_id": 7, "name": "Asha", "text": "What a shot!", "created_at": "2026-12-26T14:30:00.000Z" }`.
+
+- `text` is trimmed and has 1 to 300 characters. Control characters become spaces. It is plain text and may contain HTML, so a client must show it as text.
+- The newest 500 messages of a match are kept.
+- Each user can send 5 messages in any 10 seconds, then gets 429 with a `Retry-After` header in seconds. Blocked messages count. Invalid ones (400) do not.
+- A message blocked by moderation gets 422. It is not stored and nobody else sees it.
+- Everyone watching gets `{ "type": "chat", "message": {...} }` over the WebSocket. It has no `seq` and is not replayed. After a reconnect, a client reads the GET endpoint and removes duplicates by `id`.
+
+## B13. AI and moderation
+
+- A message is first checked by a local filter for clear abuse in English, Hindi and Hinglish. Then an AI model judges it. If no model answers within 3 seconds, or there is no key or quota, the local filter decides.
+- **The text of a chat message is sent to an AI provider (Google Gemini, or Groq as the fallback) for moderation.** The sender's name, email and id are not sent. The page says so next to the message box.
+- The AI's answer must be exactly `{ "allowed": true, "category": "ok" }` or `{ "allowed": false, "category": "abuse" | "hate" | "threat" | "harassment" | "sexual" }`. Anything else counts as no answer.
+- AI is optional and never needed for the live feed.

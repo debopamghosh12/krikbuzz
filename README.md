@@ -2,7 +2,7 @@
 
 A real-time cricket match centre. See [SPEC.md](SPEC.md) for the API contract.
 
-Built so far: an always-live demo match (scoring engine, simulator, storage), the match API, live balls over WebSocket with replay, sign up and log in with roles, predictions with a live leaderboard, and a simple scoreboard.
+Built so far: an always-live demo match (scoring engine, simulator, storage), the match API, live balls over WebSocket with replay, sign up and log in with roles, predictions with a live leaderboard, moderated fan chat, and a simple scoreboard.
 
 ## Run locally
 
@@ -37,7 +37,7 @@ Connects all the clients first, then makes `--churn` of them drop without warnin
 
 `--signups 20` also makes 20 new users sign up at once half-way. They stay in the database.
 
-`--predict` signs every client up first, then makes each one predict every next over and read its points after it, as the page does. Those users and predictions stay in the database too, and show on the leaderboard, so use it only on a test database.
+`--predict` signs every client up first, then makes each one predict every next over and read its points after it, as the page does. `--chat` makes each client send a chat message every 10 seconds. Those users, predictions and messages stay in the database too, and show on the page, so use it only on a test database.
 
 ## Settings
 
@@ -47,6 +47,7 @@ Connects all the clients first, then makes `--churn` of them drop without warnin
 | `DATABASE_URL` | required | Postgres connection string |
 | `JWT_SECRET` | required | Signs login tokens. At least 32 random characters. Changing it logs everyone out |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | none | The admin account, created or updated at startup |
+| `GEMINI_API_KEY`, `GROQ_API_KEY` | none | Optional AI keys. See [AI](#ai) |
 | `BALL_INTERVAL_MS` | `2500` | Time between simulated balls |
 | `WS_PING_INTERVAL_MS` | `30000` | How often WebSocket clients are pinged |
 
@@ -112,6 +113,26 @@ The demo produces about 35,000 balls a day. Sending them all for `since=0` would
 - **Scoring.** The server with the simulator lock scores after the ball that ends an over is stored, and the simulator does not wait for it. Each pass scores every unscored prediction whose over is finished. So anything left by a crash is picked up when a simulator takes the lock, and anything left by a database error after the next over.
 - Then `over_result` goes to everyone watching, with the top 10 of this match.
 
+### Fan chat
+
+A message goes through these steps, and nothing is stored or shown before the last one:
+
+1. **Rate limit:** 5 messages per user in any 10 seconds. It is counted before anything slow happens, so parallel requests cannot get past it.
+2. **Local filter** (`server/chat/filter.js`): blocks clear abuse from a word list. It sees through capitals, repeated letters, spacing, punctuation and swaps such as `@` for `a`. It compares whole words, so Scunthorpe is fine.
+3. **AI moderation:** judges what depends on context. The message is sent as data, apart from the instructions. An answer that is not exactly the expected shape is ignored, so a message cannot talk the AI into anything else. It could still fool the AI into allowing it, but the local filter has already run by then.
+4. If the AI does not answer within 3 seconds, the local filter's decision stands. Milder or cleverly worded abuse can then get through.
+
+### AI
+
+The app runs fully without AI keys. With them, `server/ai/client.js` asks Gemini first and Groq if Gemini cannot answer.
+
+- **Privacy:** the text of chat messages is sent to Google or Groq for moderation, without the sender's name, email or id. On Gemini's free tier, Google may use it to improve its products. Chat text is never logged.
+- **Quotas:** each model has its own limit per minute and per day, set in `.env` (see `.env.example`). Commentary has its own model, so it cannot use up the quota for chat. After a 429 or 3 errors in a row, a model is paused for a minute, and longer each time.
+- **Startup:** the server reads each provider's model list once while it starts. The first `fetch` is expensive on 0.1 CPU, and during a match it made balls more than a second late.
+- **Models:** the IDs were checked in the providers' docs on 26 December 2026. Models retire, so run the check below when AI stops answering.
+
+`npm run ai:check` makes about 14 real calls with the keys in `.env` and shows whether the models exist and answer as expected.
+
 ## Scoring rules
 
 T20: 20 overs, 10 wickets, two innings. The first team listed bats first, and each team's first two players open.
@@ -126,14 +147,17 @@ Not modelled:
 ## Folders
 
 - `server/`: Express app, WebSocket endpoint, config and start script
-- `server/routes/`: match, auth and prediction API
-- `server/db/`: migration runner, SQL migrations, connection pool, and the queries: `store.js` for matches, `users.js`, `predictions.js`
+- `server/routes/`: match, auth, prediction and chat API
+- `server/db/`: migration runner, SQL migrations, connection pool, and the queries: `store.js` for matches, `users.js`, `predictions.js`, `chat.js`
 - `server/engine/`: scoring engine. `match.js` applies balls, `checks.js` rejects impossible ones, `views.js` builds the JSON shapes
 - `server/simulator/`: `script.js` decides each ball, `play.js` applies and stores it, `simulator.js` runs the clock and holds the lock
 - `server/auth/`: password hashing, tokens, middleware, login limit and admin setup
 - `server/predictions/`: `rules.js` holds buckets and points, `scorer.js` scores finished overs and announces them
+- `server/chat/`: word list, local filter and moderation
+- `server/ai/`: `client.js` calls the AI models, `budget.js` keeps to their limits
+- `server/rate-limit.js`: limits actions per user
 - `server/queue.js`: runs jobs one at a time, for password hashes and predictions
 - `server/ws.js`, `server/hub.js`: WebSocket connections, and live balls and replay
-- `scripts/`: load test
-- `client/`: React app. `liveConnection.js` keeps the connection, `matchState.js` updates the score and balls, `useLiveMatch.js` joins them to React, `useSession.js` keeps the login, `predictionState.js` works out which over can be predicted
+- `scripts/`: load test and AI check
+- `client/`: React app. `liveConnection.js` keeps the connection, `matchState.js` updates the score and balls, `useLiveMatch.js` joins them to React, `useSession.js` keeps the login, `predictionState.js` works out which over can be predicted, `chatState.js` joins chat messages
 - `tests/`: Vitest tests
