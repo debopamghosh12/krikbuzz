@@ -16,7 +16,9 @@
     "loadtest": "node scripts/loadtest.js"
   },
   "dependencies": {
+    "bcrypt": "^6.0.0",
     "express": "^5.3.0",
+    "jsonwebtoken": "^9.0.3",
     "pg": "^8.23.1",
     "ws": "^8.23.4"
   },

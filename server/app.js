@@ -1,11 +1,13 @@
 // The Express app: the JSON API plus the built React client.
 import { fileURLToPath } from 'node:url';
 import express from 'express';
+import { TooBusyError } from './auth/passwords.js';
+import { createAuthRoutes } from './routes/auth.js';
 import { createMatchRoutes } from './routes/matches.js';
 
 const CLIENT_DIR = fileURLToPath(new URL('../client/dist', import.meta.url));
 
-export function createApp(pool) {
+export function createApp({ pool, jwtSecret, simulator }) {
   const app = express();
   app.disable('x-powered-by');
 
@@ -13,7 +15,9 @@ export function createApp(pool) {
     res.json({ status: 'ok' });
   });
 
-  app.use('/api/matches', createMatchRoutes(pool));
+  app.use('/api', express.json({ limit: '10kb' }));
+  app.use('/api/auth', createAuthRoutes(pool, jwtSecret));
+  app.use('/api/matches', createMatchRoutes({ pool, jwtSecret, simulator }));
 
   // An unknown /api route must be a JSON 404, so it never reaches the client files.
   app.use('/api', (req, res) => {
@@ -31,6 +35,9 @@ export function createApp(pool) {
     if (res.headersSent) return next(err);
     if (err.status >= 400 && err.status < 500) {
       return res.status(err.status).json({ error: 'Invalid request' });
+    }
+    if (err instanceof TooBusyError) {
+      return res.status(503).json({ error: 'The server is busy. Try again in a minute' });
     }
     console.error('Unexpected error:', err);
     res.status(500).json({ error: 'Internal server error' });

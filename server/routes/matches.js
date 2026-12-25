@@ -1,10 +1,14 @@
-// GET /api/matches, /api/matches/:id and /api/matches/:id/balls
+// GET /api/matches, /api/matches/:id and /api/matches/:id/balls,
+// and POST /api/matches/:id/simulate
 import { Router } from 'express';
+import { requireAdmin, requireUser } from '../auth/middleware.js';
 import { findMatch, getBallsSince, listMatchIds, loadMatch } from '../db/store.js';
 import { matchView } from '../engine/views.js';
 import { parseSince } from '../validate.js';
 
-export function createMatchRoutes(pool) {
+const MAX_EXTRA_BALLS = 6;
+
+export function createMatchRoutes({ pool, jwtSecret, simulator }) {
   const router = Router();
   const cache = new Map(); // match id -> { last_seq, detail: a promise }
 
@@ -48,6 +52,23 @@ export function createMatchRoutes(pool) {
       return res.status(404).json({ error: 'Unknown match' });
     }
     res.json({ balls: await getBallsSince(pool, req.params.id, since) });
+  });
+
+  // Bowls extra balls now. The simulator's own loop does it, so they can never
+  // collide with the regular ball.
+  router.post('/:id/simulate', requireUser(pool, jwtSecret), requireAdmin, async (req, res) => {
+    const { balls: count = 1 } = req.body ?? {};
+    if (!Number.isInteger(count) || count < 1 || count > MAX_EXTRA_BALLS) {
+      return res.status(400).json({ error: `balls must be an integer from 1 to ${MAX_EXTRA_BALLS}` });
+    }
+    if (!(await findMatch(pool, req.params.id))) {
+      return res.status(404).json({ error: 'Unknown match' });
+    }
+    const balls = simulator?.matchId === req.params.id ? await simulator.bowlNow(count) : null;
+    if (!balls) {
+      return res.status(503).json({ error: 'This server is not bowling right now. Try again' });
+    }
+    res.json({ balls });
   });
 
   return router;

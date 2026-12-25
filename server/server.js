@@ -6,9 +6,10 @@ import { createHub } from './hub.js';
 import { attachWebSocket } from './ws.js';
 
 // events: the emitter on which the simulator announces each stored ball.
-export function createServer(config, pool, events = new EventEmitter()) {
+// simulator: lets an admin ask for extra balls.
+export function createServer(config, pool, events = new EventEmitter(), simulator = null) {
   const hub = createHub(pool, events);
-  const httpServer = http.createServer(createApp(pool));
+  const httpServer = http.createServer(createApp({ pool, jwtSecret: config.jwtSecret, simulator }));
   const { wss, close: closeWebSockets } = attachWebSocket(httpServer, pool, hub, {
     pingIntervalMs: config.wsPingIntervalMs,
   });

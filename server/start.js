@@ -2,6 +2,7 @@
 // server and the simulator.
 import { EventEmitter } from 'node:events';
 import { existsSync } from 'node:fs';
+import { setUpAdmin } from './auth/admin.js';
 import { loadConfig } from './config.js';
 import { runMigrations } from './db/migrate.js';
 import { createPool } from './db/pool.js';
@@ -17,17 +18,17 @@ async function main() {
   console.log(`Migrations done, ${applied.length} applied`);
 
   const pool = createPool(config.databaseUrl);
+  await setUpAdmin(pool, config);
   const events = new EventEmitter(); // carries each stored ball to the WebSocket hub
-  const server = createServer(config, pool, events);
-  const port = await server.listen(config.port);
-  console.log(`Krikbuzz Live is listening on port ${port}`);
-
   const simulator = createSimulator({
     databaseUrl: config.databaseUrl,
     pool,
     events,
     tickMs: config.ballIntervalMs,
   });
+  const server = createServer(config, pool, events, simulator);
+  const port = await server.listen(config.port);
+  console.log(`Krikbuzz Live is listening on port ${port}`);
   simulator.start();
 
   let shuttingDown = false;

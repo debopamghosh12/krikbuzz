@@ -19,7 +19,9 @@ const OLD_RUNS_TO_KEEP = 5; // besides the current one
 // events: an EventEmitter that gets a 'ball' event for each stored ball, also for
 // balls stored by another server while this one waits for the lock.
 export function createSimulator({ databaseUrl, pool, events, tickMs, matchId = 'demo' }) {
-  const stopping = new AbortController();
+  let stopped = false;
+  let wakeUp = () => {}; // ends the current sleep early
+  const extraBalls = []; // requests from bowlNow: { count, balls, resolve }
   let client = null; // the dedicated connection
   let match = null; // set only while we hold the lock
   let nextTickAt = 0; // on the performance.now() clock
@@ -30,7 +32,7 @@ export function createSimulator({ databaseUrl, pool, events, tickMs, matchId = '
 
   // One loop, one step at a time, so ticks can never overlap.
   async function run() {
-    while (!stopping.signal.aborted) {
+    while (!stopped) {
       try {
         client ??= await connect(databaseUrl, tickMs);
         if (!match) {
@@ -43,9 +45,10 @@ export function createSimulator({ databaseUrl, pool, events, tickMs, matchId = '
           }
           await loadFromDatabase();
         }
-        await sleep(nextTickAt - performance.now());
-        if (stopping.signal.aborted) break;
-        await tick();
+        if (extraBalls.length === 0) await sleep(nextTickAt - performance.now());
+        if (stopped) break;
+        if (extraBalls.length > 0) await bowlExtraBall();
+        else await tick();
         failures = 0;
       } catch (err) {
         console.error('Simulator error, will retry:', err.message || err.code);
@@ -88,6 +91,23 @@ export function createSimulator({ databaseUrl, pool, events, tickMs, matchId = '
   }
 
   async function tick() {
+    await bowl();
+    // Add to the planned time, not the current time, so small delays do not
+    // build up. If we are a whole tick late, restart the schedule from now.
+    nextTickAt = Math.max(nextTickAt + tickMs, performance.now());
+  }
+
+  // One ball of the oldest request. The regular schedule does not change.
+  async function bowlExtraBall() {
+    const [request] = extraBalls;
+    request.balls.push(await bowl());
+    if (request.balls.length === request.count) {
+      extraBalls.shift();
+      request.resolve(request.balls);
+    }
+  }
+
+  async function bowl() {
     const active = withActiveRun(match);
     const { run_id, script_id, start_seq } = active.run;
     const position = match.last_seq + 1 - start_seq;
@@ -97,10 +117,7 @@ export function createSimulator({ databaseUrl, pool, events, tickMs, matchId = '
     match = played.match;
     emit(played.ball);
     if (position === 0) deleteOldBalls(run_id);
-
-    // Add to the planned time, not the current time, so small delays do not
-    // build up. If we are a whole tick late, restart the schedule from now.
-    nextTickAt = Math.max(nextTickAt + tickMs, performance.now());
+    return played.ball;
   }
 
   function emit(ball) {
@@ -120,23 +137,41 @@ export function createSimulator({ databaseUrl, pool, events, tickMs, matchId = '
     const closing = client?.end().catch(() => {});
     client = null;
     match = null;
+    for (const request of extraBalls.splice(0)) request.resolve(null);
     // Closing can hang if the network is gone, so do not wait for ever.
     if (closing) await Promise.race([closing, delay(1_000, undefined, { ref: false })]);
   }
 
-  // Ends early, without an error, when stop() is called.
+  // Ends early when wakeUp() is called.
   async function sleep(ms) {
-    if (ms <= 0) return;
-    await delay(ms, undefined, { signal: stopping.signal }).catch(() => {});
+    if (ms <= 0 || stopped) return;
+    await new Promise((resolve) => {
+      const timer = setTimeout(resolve, ms);
+      wakeUp = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+    });
   }
 
   return {
+    matchId,
     start() {
       loop = run();
     },
+    // Bowls `count` balls as soon as possible and resolves with them. Resolves
+    // with null if this server does not hold the lock, or loses it on the way.
+    async bowlNow(count) {
+      if (!match || stopped) return null;
+      return new Promise((resolve) => {
+        extraBalls.push({ count, balls: [], resolve });
+        wakeUp();
+      });
+    },
     // Resolves once the current write has finished and the lock is released.
     async stop() {
-      stopping.abort();
+      stopped = true;
+      wakeUp();
       await loop;
       await cleanup;
     },
