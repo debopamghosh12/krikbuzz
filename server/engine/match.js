@@ -5,7 +5,7 @@ import { ballView, matchView } from './views.js';
 
 const BALLS_PER_OVER = 6;
 const BALLS_PER_INNINGS = 120;
-const WICKETS_PER_INNINGS = 10;
+export const WICKETS_PER_INNINGS = 10;
 
 // teams: [{ name, players: [11 names in batting order] }, ...].
 // The first team bats first, and players 1 and 2 of each team open.

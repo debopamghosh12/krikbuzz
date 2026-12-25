@@ -1,6 +1,7 @@
 // Moves a stored match forward by one ball. `match` is what loadMatch returns.
 import { saveBall } from '../db/store.js';
 import { applyBall, createMatch } from '../engine/match.js';
+import { currentOver } from '../engine/views.js';
 import { SCRIPT_SEEDS } from './script.js';
 
 // Returns the match unchanged while its run is in progress. Before the first
@@ -14,6 +15,17 @@ export function withActiveRun(match) {
     ...match,
     run: { run_id, script_id, start_seq: match.last_seq + 1 },
     state: createMatch(match.teams),
+  };
+}
+
+// Where the match is: every over before this one is finished, and so is this
+// one if `finished` is true. match.run must not be null.
+export function positionOf({ id, run, state }) {
+  return {
+    match_id: id,
+    run_id: run.run_id,
+    ...currentOver(state),
+    finished: state.result !== null,
   };
 }
 

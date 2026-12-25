@@ -1,9 +1,10 @@
 // The Express app: the JSON API plus the built React client.
 import { fileURLToPath } from 'node:url';
 import express from 'express';
-import { TooBusyError } from './auth/passwords.js';
+import { TooBusyError } from './queue.js';
 import { createAuthRoutes } from './routes/auth.js';
 import { createMatchRoutes } from './routes/matches.js';
+import { createPredictionRoutes } from './routes/predictions.js';
 
 const CLIENT_DIR = fileURLToPath(new URL('../client/dist', import.meta.url));
 
@@ -18,6 +19,7 @@ export function createApp({ pool, jwtSecret, simulator }) {
   app.use('/api', express.json({ limit: '10kb' }));
   app.use('/api/auth', createAuthRoutes(pool, jwtSecret));
   app.use('/api/matches', createMatchRoutes({ pool, jwtSecret, simulator }));
+  app.use('/api/matches', createPredictionRoutes(pool, jwtSecret));
 
   // An unknown /api route must be a JSON 404, so it never reaches the client files.
   app.use('/api', (req, res) => {

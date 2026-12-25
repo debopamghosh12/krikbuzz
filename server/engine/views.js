@@ -22,17 +22,25 @@ export function ballView(inningsNumber, before, after, delivery) {
   };
 }
 
+// The over in progress. Between overs, the one about to start.
+export function currentOver(state) {
+  // Once the match is over there is no next over, so stay on the last one.
+  if (state.result) return { innings: state.innings.length, over: state.last_ball.over };
+  return {
+    innings: state.innings.length,
+    over: Math.floor(state.innings.at(-1).legal_balls / 6) + 1,
+  };
+}
+
 // SPEC B3 and B4, again without the fields that come from storage.
 export function matchView(state) {
   const current = state.innings.at(-1);
   return {
     teams: state.teams.map((team) => team.name),
-    innings: state.innings.length,
+    ...currentOver(state),
     batting_team: current.batting_team,
     score: scoreView(current),
     target: state.target,
-    // Once the match is over there is no next over, so stay on the last one.
-    over: state.result ? state.last_ball.over : Math.floor(current.legal_balls / 6) + 1,
     result: state.result,
     scorecard: { innings: state.innings.map(inningsView) },
   };

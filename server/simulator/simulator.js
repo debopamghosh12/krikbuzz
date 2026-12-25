@@ -9,7 +9,7 @@ import pg from 'pg';
 import {
   deleteBallsBefore, findMatch, getBallsSince, getLastBallAge, loadMatch,
 } from '../db/store.js';
-import { playDelivery, withActiveRun } from './play.js';
+import { playDelivery, positionOf, withActiveRun } from './play.js';
 import { SCRIPT_SEEDS, nextDelivery } from './script.js';
 
 const SIMULATOR_LOCK_ID = 715002;
@@ -18,6 +18,9 @@ const OLD_RUNS_TO_KEEP = 5; // besides the current one
 
 // events: an EventEmitter that gets a 'ball' event for each stored ball, also for
 // balls stored by another server while this one waits for the lock.
+// While holding the lock it also emits 'over_end', with positionOf(match), after
+// the ball that ends an over, and once on taking the lock, in case the previous
+// server stopped before anyone could react to its last over.
 export function createSimulator({ databaseUrl, pool, events, tickMs, matchId = 'demo' }) {
   let stopped = false;
   let wakeUp = () => {}; // ends the current sleep early
@@ -71,6 +74,7 @@ export function createSimulator({ databaseUrl, pool, events, tickMs, matchId = '
     nextTickAt = performance.now() + Math.max(0, tickMs - age);
 
     match = loaded;
+    if (match.run) events.emit('over_end', positionOf(match));
     console.log(`Simulator has the lock, continuing after seq ${match.last_seq}`);
   }
 
@@ -116,6 +120,7 @@ export function createSimulator({ databaseUrl, pool, events, tickMs, matchId = '
     const played = await playDelivery(client, active, delivery);
     match = played.match;
     emit(played.ball);
+    if (hasMovedOn(positionOf(match), played.ball)) events.emit('over_end', positionOf(match));
     if (position === 0) deleteOldBalls(run_id);
     return played.ball;
   }
@@ -176,6 +181,11 @@ export function createSimulator({ databaseUrl, pool, events, tickMs, matchId = '
       await cleanup;
     },
   };
+}
+
+// Did this ball end its over?
+function hasMovedOn({ innings, over, finished }, ball) {
+  return finished || innings !== ball.innings || over !== ball.over;
 }
 
 async function connect(databaseUrl, tickMs) {
