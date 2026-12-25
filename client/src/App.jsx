@@ -1,4 +1,6 @@
 import AuthPanel from './AuthPanel.jsx';
+import Leaderboard from './Leaderboard.jsx';
+import Predictions from './Predictions.jsx';
 import Scoreboard from './Scoreboard.jsx';
 import { useLiveMatch } from './useLiveMatch.js';
 import { useSession } from './useSession.js';
@@ -12,8 +14,9 @@ const STATUS_TEXT = {
 };
 
 export default function App() {
-  const { data, status, problem, news } = useLiveMatch('demo');
+  const { data, status, problem, news, overResult } = useLiveMatch('demo');
   const session = useSession();
+  const online = status === 'connecting' || status === 'live';
 
   return (
     <main>
@@ -28,6 +31,20 @@ export default function App() {
           <p className={`status ${status}`} role="status">{STATUS_TEXT[status]}</p>
           <p className="visually-hidden" role="status">{news}</p>
           <Scoreboard match={data.match} balls={data.balls} />
+          <Predictions
+            key={session.user?.id}
+            match={data.match}
+            balls={data.balls}
+            session={session}
+            online={online}
+            overResult={overResult}
+          />
+          <Leaderboard
+            match={data.match}
+            userId={session.user?.id}
+            online={online}
+            overResult={overResult}
+          />
         </>
       )}
     </main>

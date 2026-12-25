@@ -7,6 +7,7 @@ let sockets;
 let balls;
 let statuses;
 let errors;
+let overResults;
 let connection;
 
 beforeEach(() => {
@@ -16,6 +17,7 @@ beforeEach(() => {
   balls = [];
   statuses = [];
   errors = [];
+  overResults = [];
 
   class FakeSocket {
     constructor(url) {
@@ -40,6 +42,7 @@ beforeEach(() => {
     onBall: (ball) => balls.push(ball.seq),
     onStatus: (status) => statuses.push(status),
     onError: (text) => errors.push(text),
+    onOverResult: (message) => overResults.push(message.over),
     browser,
   });
   connection.start();
@@ -56,6 +59,13 @@ const since = () => Number(new URL(socket().url).searchParams.get('since'));
 const send = (message, to = socket()) => to.onmessage?.({ data: JSON.stringify(message) });
 const sendBalls = (...seqs) => seqs.forEach((seq) => send({ type: 'ball', seq }));
 const wait = (ms) => vi.advanceTimersByTime(ms);
+
+it('passes on over results, which say nothing about balls', () => {
+  send({ type: 'over_result', over: 4 });
+  expect(overResults).toEqual([4]);
+  expect(balls).toEqual([]);
+  expect(statuses).toEqual([]);
+});
 
 it('connects over wss with the last seq, and is live once a ball arrives', () => {
   expect(socket().url).toBe('wss://krikbuzz.example/ws?matchId=demo&since=10');

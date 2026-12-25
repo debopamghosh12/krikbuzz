@@ -12,9 +12,10 @@ const MAX_RETRY_MS = 10_000;
 // lastSeq: the newest ball the page already has.
 // onBall(ball), onStatus('connecting' | 'live' | 'reconnecting' | 'offline' | 'error'),
 // onError(text): the server refused us, and we stop.
+// onOverResult(message): an over was scored. These are not replayed.
 // browser: only replaced in tests.
 export function createLiveConnection({
-  matchId, lastSeq, onBall, onStatus, onError, browser = window,
+  matchId, lastSeq, onBall, onStatus, onError, onOverResult, browser = window,
 }) {
   let socket = null;
   let status = 'connecting';
@@ -71,6 +72,7 @@ export function createLiveConnection({
   function receive(message) {
     if (message.type === 'hello') skipDeletedBalls(message.oldest_seq);
     else if (message.type === 'ball') receiveBall(message);
+    else if (message.type === 'over_result') onOverResult(message);
     else if (message.type === 'error') {
       stop();
       setStatus('error');

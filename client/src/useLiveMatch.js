@@ -18,11 +18,13 @@ async function loadMatch(matchId) {
 // status: from liveConnection
 // problem: text to show, or null
 // news: the latest wicket, for screen readers
+// overResult: the newest over_result message, or null if we may have missed one
 export function useLiveMatch(matchId) {
   const [data, setData] = useState(null);
   const [status, setStatus] = useState('connecting');
   const [problem, setProblem] = useState(null);
   const [news, setNews] = useState('');
+  const [overResult, setOverResult] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -49,9 +51,19 @@ export function useLiveMatch(matchId) {
         return;
       }
       connection = createLiveConnection({
-        matchId, lastSeq: latest.match.last_seq, onBall, onStatus: setStatus, onError: setProblem,
+        matchId,
+        lastSeq: latest.match.last_seq,
+        onBall,
+        onStatus,
+        onError: setProblem,
+        onOverResult: setOverResult,
       });
       connection.start();
+    }
+
+    function onStatus(next) {
+      setStatus(next);
+      if (next !== 'live') setOverResult(null);
     }
 
     function onBall(ball) {
@@ -86,5 +98,5 @@ export function useLiveMatch(matchId) {
     };
   }, [matchId]);
 
-  return { data, status, problem, news };
+  return { data, status, problem, news, overResult };
 }
