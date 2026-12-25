@@ -6,6 +6,7 @@ import { createMigratedDatabase } from './helpers/db.js';
 import { DELIVERIES, EXPECTED } from './helpers/handwritten.js';
 import { startSimulator, storedBalls, waitForSeq } from './helpers/simulators.js';
 import { SHORT_RUN, addMatch, allOut, playBalls } from './helpers/stored-match.js';
+import { aiSettings } from './helpers/fake-ai.js';
 
 const TEAMS = [COMETS, MARINERS];
 let db;
@@ -14,7 +15,7 @@ let baseUrl;
 
 beforeAll(async () => {
   db = await createMigratedDatabase();
-  server = createServer({ wsPingIntervalMs: 30_000 }, db.pool);
+  server = createServer({ wsPingIntervalMs: 30_000, ai: aiSettings() }, db.pool);
   baseUrl = `http://localhost:${await server.listen(0)}/api/matches`;
 });
 afterAll(async () => {

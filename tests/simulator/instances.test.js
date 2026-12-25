@@ -5,6 +5,7 @@ import { buildScorecard } from '../../server/engine/match.js';
 import { createMigratedDatabase } from '../helpers/db.js';
 import { lastSeq, oneTo, startSimulator, storedBalls, waitFor, waitForSeq } from '../helpers/simulators.js';
 import { SHORT_RUN, playBalls } from '../helpers/stored-match.js';
+import { aiSettings } from '../helpers/fake-ai.js';
 
 let db;
 beforeEach(async () => {
@@ -65,7 +66,7 @@ it('script 12 is followed by script 1', async () => {
 
 it('a new run deletes balls older than the 5 runs before it', async () => {
   await playBalls(db.pool, 'demo', Array(7).fill(SHORT_RUN).flat()); // runs 1 to 7, seq 1 to 77
-  const server = createServer({ wsPingIntervalMs: 30_000 }, db.pool);
+  const server = createServer({ wsPingIntervalMs: 30_000, ai: aiSettings() }, db.pool);
   const url = `http://localhost:${await server.listen(0)}/api/matches/demo`;
   const getJson = async (path) => (await fetch(url + path)).json();
   expect((await getJson('')).oldest_seq).toBe(1);

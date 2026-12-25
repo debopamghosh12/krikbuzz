@@ -3,6 +3,7 @@ import { WebSocket } from 'ws';
 import { createServer } from '../server/server.js';
 import { createMigratedDatabase } from './helpers/db.js';
 import { waitFor } from './helpers/simulators.js';
+import { aiSettings } from './helpers/fake-ai.js';
 
 const PING_INTERVAL_MS = 50;
 
@@ -13,7 +14,7 @@ describe('WebSocket /ws', () => {
 
   beforeAll(async () => {
     db = await createMigratedDatabase();
-    server = createServer({ wsPingIntervalMs: PING_INTERVAL_MS }, db.pool);
+    server = createServer({ wsPingIntervalMs: PING_INTERVAL_MS, ai: aiSettings() }, db.pool);
     baseUrl = `ws://localhost:${await server.listen(0)}`;
   });
   afterAll(async () => {
@@ -68,7 +69,7 @@ describe('WebSocket /ws', () => {
     const pool = {
       query: (...args) => (broken ? Promise.reject(new Error('database is away')) : db.pool.query(...args)),
     };
-    const failing = createServer({ wsPingIntervalMs: 30_000 }, pool);
+    const failing = createServer({ wsPingIntervalMs: 30_000, ai: aiSettings() }, pool);
     const socket = new WebSocket(`ws://localhost:${await failing.listen(0)}/ws?matchId=demo`);
     broken = true;
     const messages = [];
@@ -116,7 +117,7 @@ describe('WebSocket /ws', () => {
   });
 
   it('terminates a refused client that never finishes closing', async () => {
-    const quiet = createServer({ wsPingIntervalMs: 30_000 }, db.pool); // no ping timeout to help
+    const quiet = createServer({ wsPingIntervalMs: 30_000, ai: aiSettings() }, db.pool); // no ping timeout to help
     const url = `ws://localhost:${await quiet.listen(0)}/ws?matchId=unknown`;
     const socket = new WebSocket(url);
     socket.on('upgrade', (res) => res.socket.pause()); // so it never sees the close frame
@@ -130,7 +131,7 @@ describe('WebSocket /ws', () => {
   });
 
   it('closes clients with 1001 when the server stops', async () => {
-    const stopping = createServer({ wsPingIntervalMs: 30_000 }, db.pool);
+    const stopping = createServer({ wsPingIntervalMs: 30_000, ai: aiSettings() }, db.pool);
     const socket = new WebSocket(`ws://localhost:${await stopping.listen(0)}/ws?matchId=demo`);
     await new Promise((resolve) => socket.once('message', resolve));
     const code = new Promise((resolve) => socket.on('close', resolve));

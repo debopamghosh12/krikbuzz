@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createServer } from '../../server/server.js';
 import { createMigratedDatabase } from '../helpers/db.js';
 import { JWT_SECRET, createApi } from '../helpers/http.js';
+import { aiSettings } from '../helpers/fake-ai.js';
 
 const PASSWORD = 'correct horse';
 const UNAUTHORIZED = { status: 401, body: { error: 'Please log in' } };
@@ -17,7 +18,7 @@ beforeAll(async () => {
     vi.spyOn(console, method).mockImplementation((...args) => logged.push(args.map(String).join(' ')));
   }
   db = await createMigratedDatabase();
-  server = createServer({ wsPingIntervalMs: 30_000, jwtSecret: JWT_SECRET }, db.pool);
+  server = createServer({ wsPingIntervalMs: 30_000, jwtSecret: JWT_SECRET, ai: aiSettings() }, db.pool);
   api = createApi(`http://localhost:${await server.listen(0)}`);
 });
 afterAll(async () => {

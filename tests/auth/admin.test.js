@@ -7,6 +7,7 @@ import { createSimulator } from '../../server/simulator/simulator.js';
 import { createMigratedDatabase } from '../helpers/db.js';
 import { JWT_SECRET, createApi } from '../helpers/http.js';
 import { expectUnbrokenMatch, lastSeq, oneTo, waitForSeq } from '../helpers/simulators.js';
+import { aiSettings } from '../helpers/fake-ai.js';
 
 const ADMIN = { adminEmail: 'Boss@Example.com', adminPassword: 'first password' };
 let db;
@@ -60,7 +61,7 @@ describe('POST /simulate', () => {
     await setUpAdmin(db.pool, ADMIN);
     events = new EventEmitter();
     simulator = createSimulator({ databaseUrl: db.url, pool: db.pool, events, tickMs });
-    server = createServer({ wsPingIntervalMs: 30_000, jwtSecret: JWT_SECRET }, db.pool, events, simulator);
+    server = createServer({ wsPingIntervalMs: 30_000, jwtSecret: JWT_SECRET, ai: aiSettings() }, db.pool, events, simulator);
     api = createApi(`http://localhost:${await server.listen(0)}`);
     const login = await api('/api/auth/login', {
       body: { email: ADMIN.adminEmail, password: ADMIN.adminPassword },

@@ -3,6 +3,7 @@ import { EventEmitter } from 'node:events';
 import { WebSocket } from 'ws';
 import { getBallsSince } from '../../server/db/store.js';
 import { createServer } from '../../server/server.js';
+import { aiSettings } from './fake-ai.js';
 import { waitFor } from './simulators.js';
 
 // Quickly stores `count` more balls for the demo match, without announcing
@@ -22,9 +23,9 @@ export async function storeBalls(pool, count) {
   return getBallsSince(pool, 'demo', before);
 }
 
-export async function startApp(pool, wsPingIntervalMs = 30_000, jwtSecret = undefined) {
+export async function startApp(pool, wsPingIntervalMs = 30_000, jwtSecret = undefined, ai = aiSettings()) {
   const events = new EventEmitter();
-  const server = createServer({ wsPingIntervalMs, jwtSecret }, pool, events);
+  const server = createServer({ wsPingIntervalMs, jwtSecret, ai }, pool, events);
   const port = await server.listen(0);
   const announce = (balls) => balls.forEach((ball) => events.emit('ball', ball));
   return {

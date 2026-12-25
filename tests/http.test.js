@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createServer } from '../server/server.js';
+import { aiSettings } from './helpers/fake-ai.js';
 
 describe('HTTP API', () => {
   let server;
@@ -14,7 +15,7 @@ describe('HTTP API', () => {
         return { rows: [] };
       },
     };
-    server = createServer({ wsPingIntervalMs: 30_000 }, pool);
+    server = createServer({ wsPingIntervalMs: 30_000, ai: aiSettings() }, pool);
     baseUrl = `http://localhost:${await server.listen(0)}`;
     broken = true;
   });
