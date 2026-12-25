@@ -4,7 +4,9 @@
 //   npm run loadtest -- --url http://localhost:3000 --clients 50 --seconds 120 --churn 10 --runs 1
 //
 // --signups 20 also makes 20 new users sign up at the same moment, half-way.
-// They stay in the database: loadtest-...@example.com.
+// --predict logs every client in and predicts each next over, all within 2.5 s
+// of an over's first ball, and reads the points after it, as the page does.
+// Users made by both options stay in the database: loadtest-...@example.com.
 //
 // Every client is connected before the measured period starts, and connected
 // again before it ends. So deliveries must equal balls x clients exactly.
@@ -26,6 +28,7 @@ const { values: options } = parseArgs({
     churn: { type: 'string', default: '0' },
     runs: { type: 'string', default: '1' },
     signups: { type: 'string', default: '0' },
+    predict: { type: 'boolean', default: false },
   },
 });
 const baseUrl = options.url.replace(/\/+$/, '');
@@ -53,6 +56,7 @@ function createClient(run) {
     plannedDrops: 0,
     lostConnections: 0, // closed without us asking
     failedConnects: 0,
+    token: null, // only with --predict
   };
 }
 
@@ -85,6 +89,10 @@ function open(client) {
         arrivedAt,
         live: message.seq > liveAfter,
       });
+      if (client.token && message.seq > liveAfter && message.delivery === 1) predictNext(client, message);
+    } else if (message.type === 'over_result') {
+      run.overResults += 1;
+      if (client.token) readPoints(client);
     } else if (message.type === 'pong') {
       const roundTrip = arrivedAt - message.t;
       if (roundTrip < run.clock.roundTrip) {
@@ -124,22 +132,51 @@ async function signUpUsers() {
   if (signupCount === 0) return;
   await pause((seconds / 2) * 1_000);
   const start = Date.now();
-  const times = [];
-  const statuses = {};
-  await Promise.all(Array.from({ length: signupCount }, async () => {
-    const res = await fetch(`${baseUrl}/api/auth/signup`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        email: `loadtest-${randomUUID()}@example.com`, password: randomUUID(), name: 'Load test',
-      }),
+  const requests = [];
+  await Promise.all(Array.from({ length: signupCount }, () => signUp(requests)));
+  console.log(`Signups at ${time(start)}: ${describe(requests)}`);
+}
+
+function signUp(requests) {
+  return timedFetch(requests, '/api/auth/signup', {
+    body: { email: `loadtest-${randomUUID()}@example.com`, password: randomUUID(), name: 'Load test' },
+  });
+}
+
+async function predictNext(client, { innings, over }) {
+  let next = { innings, over: over + 1 };
+  if (over === 20) next = { innings: innings + 1, over: 1 };
+  if (next.innings === 3) return;
+  await pause(Math.random() * 2_500);
+  if (!client.run.active) return;
+  const bucket = ['0-5', '6-10', '11+'][Math.floor(Math.random() * 3)];
+  await timedFetch(client.run.predictions, `/api/matches/${MATCH_ID}/predictions`, {
+    token: client.token, body: { ...next, bucket },
+  });
+}
+
+async function readPoints(client) {
+  await pause(Math.random() * 1_000);
+  if (!client.run.active) return;
+  await timedFetch(client.run.reads, `/api/matches/${MATCH_ID}/predictions/me`, { token: client.token });
+}
+
+// Adds { status, took } to `requests` and returns the JSON answer.
+async function timedFetch(requests, path, { token, body }) {
+  const start = Date.now();
+  const headers = { 'content-type': 'application/json' };
+  if (token) headers.authorization = `Bearer ${token}`;
+  try {
+    const res = await fetch(baseUrl + path, {
+      method: body ? 'POST' : 'GET', headers, body: body && JSON.stringify(body),
     });
-    await res.arrayBuffer();
-    statuses[res.status] = (statuses[res.status] ?? 0) + 1;
-    times.push(Date.now() - start);
-  }));
-  console.log(`Signups at ${time(start)}: statuses ${JSON.stringify(statuses)}, first after `
-    + `${ms(Math.min(...times))}, last after ${ms(Math.max(...times))}`);
+    const answer = await res.json();
+    requests.push({ status: res.status, took: Date.now() - start });
+    return answer;
+  } catch {
+    requests.push({ status: 'failed', took: Date.now() - start });
+    return {};
+  }
 }
 
 async function measureClock(client) {
@@ -152,9 +189,16 @@ async function measureClock(client) {
 // ---- One run ----
 
 async function runTest() {
-  const run = { active: true, clock: { offset: 0, roundTrip: Infinity } };
+  const run = {
+    active: true,
+    clock: { offset: 0, roundTrip: Infinity },
+    predictions: [], // requests: { status, took }
+    reads: [],
+    overResults: 0,
+  };
   const clients = Array.from({ length: clientCount }, () => createClient(run));
   try {
+    if (options.predict) await logEveryoneIn(clients);
     clients.forEach(open);
     await waitUntil(() => clients.every((c) => c.connected), CONNECT_LIMIT_MS);
     console.log(`Connected ${clients.filter((c) => c.connected).length} of ${clientCount}`);
@@ -172,11 +216,28 @@ async function runTest() {
     const caughtUp = (c) => c.connected && c.lastSeq >= endSeq;
     await waitUntil(() => clients.every(caughtUp), CATCH_UP_LIMIT_MS);
     const { balls } = await getJson(`/api/matches/${MATCH_ID}/balls?since=${startSeq}`);
+    if (options.predict) {
+      console.log(`Predictions: ${describe(run.predictions)}`);
+      console.log(`Reading own predictions: ${describe(run.reads)}`);
+      console.log(`Over results received: ${run.overResults}`);
+    }
     return compare(clients, balls.filter((ball) => ball.seq <= endSeq), run.clock);
   } finally {
     run.active = false;
     clients.forEach(drop);
   }
+}
+
+// A few at a time, because the server hashes one password at a time.
+async function logEveryoneIn(clients) {
+  const requests = [];
+  const waiting = [...clients];
+  await Promise.all(Array.from({ length: 5 }, async () => {
+    for (let client = waiting.shift(); client; client = waiting.shift()) {
+      client.token = (await signUp(requests)).token;
+    }
+  }));
+  console.log(`Signups: ${describe(requests)}`);
 }
 
 // Compares what each client received with what the API has stored.
@@ -267,6 +328,13 @@ function percentile(sorted, p) {
 }
 const ms = (value) => (value === undefined ? '-' : `${Math.round(value)} ms`);
 const time = (value) => new Date(value).toISOString().slice(11, 19);
+function describe(requests) {
+  const statuses = {};
+  for (const { status } of requests) statuses[status] = (statuses[status] ?? 0) + 1;
+  const times = requests.map((r) => r.took).sort((a, b) => a - b);
+  return `${requests.length} requests, statuses ${JSON.stringify(statuses)}, `
+    + `p50 ${ms(percentile(times, 0.5))}, max ${ms(times.at(-1))}`;
+}
 const verdict = (result) => (result.passed ? 'PASS' : 'FAIL');
 
 function printResult(r) {
