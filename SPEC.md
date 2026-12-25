@@ -202,7 +202,7 @@ Every error returns `{ "error": "Human-readable message" }`.
 | 422 | Chat message blocked by moderation |
 | 429 | Too many failed logins, or chat rate limit exceeded |
 | 500 | Unexpected error, with no internal details in the response |
-| 503 | This server is not bowling (`/simulate`), or too many password checks are waiting |
+| 503 | This server is not bowling (`/simulate`), or too many password checks or predictions are waiting |
 
 Over HTTP, a missing `since` means 0.
 
@@ -248,3 +248,42 @@ Over HTTP, a missing `since` means 0.
 - A wrong password and an unknown email give the same 401.
 - After 10 failed logins for one email within 15 minutes, login returns 429, even with the right password. Only wrong passwords count, and a successful login resets the count.
 - `/simulate` bowls `balls` extra balls now, from 1 to 6, default 1. The regular schedule does not change. It returns 503 if this server does not hold the simulator lock.
+
+## B11. Predictions and leaderboard
+
+| Request | Answer |
+|---|---|
+| `POST /api/matches/:id/predictions` `{innings, over, bucket}`, login required | 201 `{ "prediction": {...} }` |
+| `GET /api/matches/:id/predictions/me`, login required | 200 `{ "run_id": 5, "predictions": [...] }`, the user's predictions for the current run |
+| `GET /api/matches/:id/leaderboard` | 200 `{ "leaderboard": [...] }`, the top 50 over all runs. `?run=current` counts the current run only |
+
+A prediction:
+
+```json
+{
+  "id": 31, "match_id": "demo", "run_id": 5, "innings": 1, "over": 15, "bucket": "6-10",
+  "status": "scored", "runs": 8, "points": 10, "created_at": "2026-12-25T14:30:00.000Z"
+}
+```
+
+- `status` is `pending` (`runs` and `points` are `null`), `scored`, or `void` (`runs` is `null`, `points` is 0).
+- `innings` is 1 or 2 and `over` is 1 to 20, both as numbers. Anything else is a 400.
+- A prediction belongs to the current run. Any over that has not started can be predicted, also in innings 2 during innings 1.
+- An over is locked (409) once its first delivery is stored, wides and no-balls included. When an innings ends, its remaining overs are locked. After the result everything is locked until the first ball of the next run, so over 1 of innings 1 can only be predicted before the very first run.
+- One prediction per user, run, innings and over. A second one is a 409, and a prediction cannot be changed.
+- The runs of an over include extras. The right bucket gives 10 points, a neighbouring one 3, otherwise 0. `0-5` and `11+` are not neighbours.
+- If an innings ends during an over, that over is scored on the runs made. An over that was never bowled is void.
+
+A leaderboard row is `{ "rank": 1, "user_id": 7, "name": "Asha", "points": 23, "correct": 2, "predictions": 3 }`.
+
+- Only scored predictions count. Pending and void ones do not, and someone without a scored prediction is not listed.
+- Equal points share a rank: 1, 2, 2, 4.
+
+After each over, everyone watching gets this WebSocket message:
+
+```json
+{ "type": "over_result", "run_id": 5, "innings": 1, "over": 15, "runs": 8, "bucket": "6-10", "leaderboard": [] }
+```
+
+- `leaderboard` is the top 10 of the current run.
+- It has no `seq` and is not replayed. After a reconnect, a client reads the two GET endpoints. It can be repeated when another server takes over.

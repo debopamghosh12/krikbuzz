@@ -2,7 +2,7 @@
 
 A real-time cricket match centre. See [SPEC.md](SPEC.md) for the API contract.
 
-Built so far: an always-live demo match (scoring engine, simulator, storage), the match API, live balls over WebSocket with replay, sign up and log in with roles, and a simple scoreboard.
+Built so far: an always-live demo match (scoring engine, simulator, storage), the match API, live balls over WebSocket with replay, sign up and log in with roles, predictions with a live leaderboard, and a simple scoreboard.
 
 ## Run locally
 
@@ -36,6 +36,8 @@ npm run loadtest -- --url http://localhost:3000 --clients 50 --seconds 120 --chu
 Connects all the clients first, then makes `--churn` of them drop without warning and reconnect, and compares what each one received with `GET /balls`. It passes only if deliveries equal balls x clients, no ball is missing, repeated, changed or out of order, every live ball arrives within 1 second, and nobody is disconnected unexpectedly. `--runs 5` repeats the test and ends with one summary line per run.
 
 `--signups 20` also makes 20 new users sign up at once half-way. They stay in the database.
+
+`--predict` signs every client up first, then makes each one predict every next over and read its points after it, as the page does. Those users and predictions stay in the database too, and show on the leaderboard, so use it only on a test database.
 
 ## Settings
 
@@ -102,6 +104,14 @@ The demo produces about 35,000 balls a day. Sending them all for `since=0` would
 - A token only says who the user is. The role is read from the database on every request, so a role change counts at once.
 - An unknown email is compared with a dummy hash, so its answer is the same as for a wrong password and takes as long.
 
+### Predictions
+
+- **Locking.** The lock check and the insert are one transaction that holds the match row `FOR SHARE`. Storing a ball takes the same row `FOR UPDATE`. So a prediction is either committed before the over's first ball, or it waits for that ball, sees it and is refused.
+- **One at a time.** Overlapping shared locks could keep a ball waiting, so each server handles one prediction at a time.
+- **No double predictions.** A unique constraint on match, run, innings, over and user decides, also when requests arrive together.
+- **Scoring.** The server with the simulator lock scores after the ball that ends an over is stored, and the simulator does not wait for it. Each pass scores every unscored prediction whose over is finished. So anything left by a crash is picked up when a simulator takes the lock, and anything left by a database error after the next over.
+- Then `over_result` goes to everyone watching, with the top 10 of this match.
+
 ## Scoring rules
 
 T20: 20 overs, 10 wickets, two innings. The first team listed bats first, and each team's first two players open.
@@ -116,12 +126,14 @@ Not modelled:
 ## Folders
 
 - `server/`: Express app, WebSocket endpoint, config and start script
-- `server/routes/`: match API and auth API
-- `server/db/`: migration runner, SQL migrations, connection pool, and all match queries in `store.js`
+- `server/routes/`: match, auth and prediction API
+- `server/db/`: migration runner, SQL migrations, connection pool, and the queries: `store.js` for matches, `users.js`, `predictions.js`
 - `server/engine/`: scoring engine. `match.js` applies balls, `checks.js` rejects impossible ones, `views.js` builds the JSON shapes
 - `server/simulator/`: `script.js` decides each ball, `play.js` applies and stores it, `simulator.js` runs the clock and holds the lock
 - `server/auth/`: password hashing, tokens, middleware, login limit and admin setup
+- `server/predictions/`: `rules.js` holds buckets and points, `scorer.js` scores finished overs and announces them
+- `server/queue.js`: runs jobs one at a time, for password hashes and predictions
 - `server/ws.js`, `server/hub.js`: WebSocket connections, and live balls and replay
 - `scripts/`: load test
-- `client/`: React app. `liveConnection.js` keeps the connection, `matchState.js` updates the score and balls, `useLiveMatch.js` joins them to React, `useSession.js` keeps the login
+- `client/`: React app. `liveConnection.js` keeps the connection, `matchState.js` updates the score and balls, `useLiveMatch.js` joins them to React, `useSession.js` keeps the login, `predictionState.js` works out which over can be predicted
 - `tests/`: Vitest tests
