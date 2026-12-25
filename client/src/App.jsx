@@ -1,4 +1,5 @@
 import AuthPanel from './AuthPanel.jsx';
+import Chat from './Chat.jsx';
 import Leaderboard from './Leaderboard.jsx';
 import Predictions from './Predictions.jsx';
 import Scoreboard from './Scoreboard.jsx';
@@ -14,7 +15,7 @@ const STATUS_TEXT = {
 };
 
 export default function App() {
-  const { data, status, problem, news, overResult } = useLiveMatch('demo');
+  const { data, status, problem, news, overResult, subscribe } = useLiveMatch('demo');
   const session = useSession();
   const online = status === 'connecting' || status === 'live';
 
@@ -44,6 +45,12 @@ export default function App() {
             userId={session.user?.id}
             online={online}
             overResult={overResult}
+          />
+          <Chat
+            matchId={data.match.id}
+            session={session}
+            isLive={status === 'live'}
+            subscribe={subscribe}
           />
         </>
       )}

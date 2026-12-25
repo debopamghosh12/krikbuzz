@@ -7,7 +7,7 @@ let sockets;
 let balls;
 let statuses;
 let errors;
-let overResults;
+let others;
 let connection;
 
 beforeEach(() => {
@@ -17,7 +17,7 @@ beforeEach(() => {
   balls = [];
   statuses = [];
   errors = [];
-  overResults = [];
+  others = [];
 
   class FakeSocket {
     constructor(url) {
@@ -42,7 +42,7 @@ beforeEach(() => {
     onBall: (ball) => balls.push(ball.seq),
     onStatus: (status) => statuses.push(status),
     onError: (text) => errors.push(text),
-    onOverResult: (message) => overResults.push(message.over),
+    onMessage: (message) => others.push(message),
     browser,
   });
   connection.start();
@@ -60,9 +60,10 @@ const send = (message, to = socket()) => to.onmessage?.({ data: JSON.stringify(m
 const sendBalls = (...seqs) => seqs.forEach((seq) => send({ type: 'ball', seq }));
 const wait = (ms) => vi.advanceTimersByTime(ms);
 
-it('passes on over results, which say nothing about balls', () => {
+it('passes on other messages, which say nothing about balls', () => {
+  send({ type: 'hello', last_seq: 10, oldest_seq: 1 });
   send({ type: 'over_result', over: 4 });
-  expect(overResults).toEqual([4]);
+  expect(others).toEqual([{ type: 'over_result', over: 4 }]);
   expect(balls).toEqual([]);
   expect(statuses).toEqual([]);
 });

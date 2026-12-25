@@ -1,5 +1,5 @@
 // Connects the live match to React: load once over HTTP, then follow the balls.
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { callApi } from './api.js';
 import { createLiveConnection } from './liveConnection.js';
 import { BALLS_KEPT, addBall, needsDetail, updateDetail } from './matchState.js';
@@ -19,12 +19,19 @@ async function loadMatch(matchId) {
 // problem: text to show, or null
 // news: the latest wicket, for screen readers
 // overResult: the newest over_result message, or null if we may have missed one
+// subscribe(listener): calls it with every message that is not a ball, and
+// returns a function to stop
 export function useLiveMatch(matchId) {
   const [data, setData] = useState(null);
   const [status, setStatus] = useState('connecting');
   const [problem, setProblem] = useState(null);
   const [news, setNews] = useState('');
   const [overResult, setOverResult] = useState(null);
+  const listeners = useRef(new Set());
+  const subscribe = useCallback((listener) => {
+    listeners.current.add(listener);
+    return () => listeners.current.delete(listener);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -56,7 +63,7 @@ export function useLiveMatch(matchId) {
         onBall,
         onStatus,
         onError: setProblem,
-        onOverResult: setOverResult,
+        onMessage,
       });
       connection.start();
     }
@@ -64,6 +71,11 @@ export function useLiveMatch(matchId) {
     function onStatus(next) {
       setStatus(next);
       if (next !== 'live') setOverResult(null);
+    }
+
+    function onMessage(message) {
+      if (message.type === 'over_result') setOverResult(message);
+      for (const listener of listeners.current) listener(message);
     }
 
     function onBall(ball) {
@@ -98,5 +110,5 @@ export function useLiveMatch(matchId) {
     };
   }, [matchId]);
 
-  return { data, status, problem, news, overResult };
+  return { data, status, problem, news, overResult, subscribe };
 }
