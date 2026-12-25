@@ -246,5 +246,5 @@ Over HTTP, a missing `since` means 0.
 - Signup always creates a `fan`. A `role` in the request is ignored. The admin comes from `ADMIN_EMAIL` and `ADMIN_PASSWORD` at startup.
 - Tokens are JWTs signed with HS256, valid for 7 days, sent as `Authorization: Bearer <token>`. The role is read from the database on every request, never from the token.
 - A wrong password and an unknown email give the same 401.
-- After 10 failed logins for one email within 15 minutes, login returns 429, even with the right password. A successful login resets the count.
+- After 10 failed logins for one email within 15 minutes, login returns 429, even with the right password. Only wrong passwords count, and a successful login resets the count.
 - `/simulate` bowls `balls` extra balls now, from 1 to 6, default 1. The regular schedule does not change. It returns 503 if this server does not hold the simulator lock.

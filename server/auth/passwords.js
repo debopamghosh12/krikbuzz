@@ -28,8 +28,25 @@ export async function hashPassword(password) {
   return oneAtATime(() => bcrypt.hash(password, COST));
 }
 
-// passwordHash: null when the email is unknown. The answer is then always false.
 export async function isRightPassword(password, passwordHash) {
-  const matches = await oneAtATime(() => bcrypt.compare(password, passwordHash ?? NOBODY));
-  return matches && passwordHash !== null;
+  return oneAtATime(() => bcrypt.compare(password, passwordHash));
+}
+
+// Judges one login: 'right', 'wrong', or 'blocked' after too many failures.
+// passwordHash is null when the email is unknown. The answer is then 'wrong'.
+//
+// The limit is read and updated inside the job. Jobs run one at a time, so each
+// one sees the result of every guess before it: guesses sent at the same moment
+// cannot slip past the limit, and right passwords never count towards it.
+export async function judgeLogin(loginLimit, email, password, passwordHash) {
+  return oneAtATime(async () => {
+    if (loginLimit.isBlocked(email)) return 'blocked'; // without hashing
+    const matches = await bcrypt.compare(password, passwordHash ?? NOBODY);
+    if (!matches || passwordHash === null) {
+      loginLimit.addFailure(email);
+      return 'wrong';
+    }
+    loginLimit.clear(email);
+    return 'right';
+  });
 }

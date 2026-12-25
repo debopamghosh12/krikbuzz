@@ -1,3 +1,4 @@
+import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createServer } from '../../server/server.js';
@@ -132,12 +133,27 @@ describe('login', () => {
     },
   );
 
-  it('the 11th failure is a 429, also when all guesses come at once', async () => {
+  // Sends 50 logins at once. Returns how often each status came back, and how
+  // many passwords were really compared.
+  async function logIn50(email, password) {
+    const compare = vi.spyOn(bcrypt, 'compare');
+    const answers = await Promise.all(Array.from({ length: 50 }, () => logIn(email, password)));
+    const compared = compare.mock.calls.length;
+    compare.mockRestore();
+    const count = (status) => answers.filter((a) => a.status === status).length;
+    return { ok: count(200), wrong: count(401), blocked: count(429), compared };
+  }
+
+  it('50 correct logins at once all succeed', async () => {
+    await signUp({ email: 'popular@example.com' });
+    expect(await logIn50('popular@example.com', PASSWORD))
+      .toEqual({ ok: 50, wrong: 0, blocked: 0, compared: 50 });
+  });
+
+  it('50 wrong logins at once: 10 are judged, the rest are a 429 without hashing', async () => {
     await signUp({ email: 'target@example.com' });
-    const guesses = await Promise.all(
-      Array.from({ length: 15 }, (_, i) => logIn('Target@example.com', `wrong guess ${i}`)));
-    const count = (status) => guesses.filter((g) => g.status === status).length;
-    expect([count(401), count(429)]).toEqual([10, 5]);
+    expect(await logIn50('Target@example.com', 'wrong guess'))
+      .toEqual({ ok: 0, wrong: 10, blocked: 40, compared: 10 });
     expect((await logIn('target@example.com', PASSWORD)).status).toBe(429);
     expect((await logIn('login@example.com', PASSWORD)).status).toBe(200); // others are fine
   });

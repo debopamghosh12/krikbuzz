@@ -37,9 +37,12 @@ afterEach(() => vi.useRealTimers());
 it('failed logins are forgotten after 15 minutes', () => {
   vi.useFakeTimers();
   const limit = createLoginLimit();
-  for (let i = 0; i < 10; i += 1) expect(limit.tryAttempt('a@b.cd')).toBe(true);
+  for (let i = 0; i < 10; i += 1) {
+    expect(limit.isBlocked('a@b.cd')).toBe(false);
+    limit.addFailure('a@b.cd');
+  }
   vi.advanceTimersByTime(15 * 60 * 1000 - 1);
-  expect(limit.tryAttempt('a@b.cd')).toBe(false);
+  expect(limit.isBlocked('a@b.cd')).toBe(true);
   vi.advanceTimersByTime(1);
-  expect(limit.tryAttempt('a@b.cd')).toBe(true);
+  expect(limit.isBlocked('a@b.cd')).toBe(false);
 });

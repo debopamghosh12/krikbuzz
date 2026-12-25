@@ -21,18 +21,15 @@ export function createLoginLimit() {
   }
 
   return {
-    // Counts the attempt as failed straight away, so that many guesses sent at
-    // the same moment cannot all slip through before the first one is judged.
-    // Returns false if the email has used up its attempts.
-    tryAttempt(email) {
-      const times = recent(email);
-      if (times.length >= MAX_FAILURES) return false;
-      if (failures.size >= CLEAN_UP_AT) cleanUp();
-      failures.set(email, [...times, Date.now()]);
-      return true;
+    isBlocked(email) {
+      return recent(email).length >= MAX_FAILURES;
     },
-    // The password was right.
-    reset(email) {
+    addFailure(email) {
+      if (failures.size >= CLEAN_UP_AT) cleanUp();
+      failures.set(email, [...recent(email), Date.now()]);
+    },
+    // After a successful login.
+    clear(email) {
       failures.delete(email);
     },
   };
