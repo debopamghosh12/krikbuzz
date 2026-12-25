@@ -3,8 +3,12 @@
 //
 //   npm run loadtest -- --url http://localhost:3000 --clients 50 --seconds 120 --churn 10 --runs 1
 //
+// --signups 20 also makes 20 new users sign up at the same moment, half-way.
+// They stay in the database: loadtest-...@example.com.
+//
 // Every client is connected before the measured period starts, and connected
 // again before it ends. So deliveries must equal balls x clients exactly.
+import { randomUUID } from 'node:crypto';
 import { setTimeout as pause } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import { WebSocket } from 'ws';
@@ -21,6 +25,7 @@ const { values: options } = parseArgs({
     seconds: { type: 'string', default: '120' },
     churn: { type: 'string', default: '0' },
     runs: { type: 'string', default: '1' },
+    signups: { type: 'string', default: '0' },
   },
 });
 const baseUrl = options.url.replace(/\/+$/, '');
@@ -28,6 +33,7 @@ const clientCount = Number(options.clients);
 const seconds = Number(options.seconds);
 const churnCount = Math.min(Number(options.churn), clientCount);
 const runCount = Number(options.runs);
+const signupCount = Number(options.signups);
 if (!(clientCount > 0 && seconds > 0 && churnCount >= 0 && runCount > 0)) {
   console.error('--clients, --seconds and --runs must be above 0, and --churn 0 or more');
   process.exit(1);
@@ -114,6 +120,28 @@ async function churn(client) {
   open(client);
 }
 
+async function signUpUsers() {
+  if (signupCount === 0) return;
+  await pause((seconds / 2) * 1_000);
+  const start = Date.now();
+  const times = [];
+  const statuses = {};
+  await Promise.all(Array.from({ length: signupCount }, async () => {
+    const res = await fetch(`${baseUrl}/api/auth/signup`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        email: `loadtest-${randomUUID()}@example.com`, password: randomUUID(), name: 'Load test',
+      }),
+    });
+    await res.arrayBuffer();
+    statuses[res.status] = (statuses[res.status] ?? 0) + 1;
+    times.push(Date.now() - start);
+  }));
+  console.log(`Signups at ${time(start)}: statuses ${JSON.stringify(statuses)}, first after `
+    + `${ms(Math.min(...times))}, last after ${ms(Math.max(...times))}`);
+}
+
 async function measureClock(client) {
   while (client.run.active) {
     if (client.connected) client.socket.send(JSON.stringify({ type: 'ping', t: Date.now() }));
@@ -135,8 +163,9 @@ async function runTest() {
     const startSeq = await getLastSeq();
     measureClock(clients.at(-1)); // the churning clients are the first ones
     const churning = clients.slice(0, churnCount).map(churn);
+    const signups = signUpUsers();
     await pause(seconds * 1_000);
-    await Promise.all(churning);
+    await Promise.all([...churning, signups]);
 
     // Stop at the newest ball, once every client is back and has caught up.
     const endSeq = await getLastSeq();
