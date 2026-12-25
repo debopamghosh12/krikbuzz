@@ -198,10 +198,11 @@ Every error returns `{ "error": "Human-readable message" }`.
 | 401 | Missing or invalid token |
 | 403 | Logged in without the required role |
 | 404 | Unknown match or unknown `/api` route |
-| 409 | Duplicate prediction, or prediction for an over that has started |
+| 409 | Email already used, duplicate prediction, or prediction for an over that has started |
 | 422 | Chat message blocked by moderation |
-| 429 | Chat rate limit exceeded |
+| 429 | Too many failed logins, or chat rate limit exceeded |
 | 500 | Unexpected error, with no internal details in the response |
+| 503 | This server is not bowling (`/simulate`), or too many password checks are waiting |
 
 Over HTTP, a missing `since` means 0.
 
@@ -230,3 +231,20 @@ Over HTTP, a missing `since` means 0.
 ## B9. Scoring engine
 
 `buildScorecard(deliveries, teams)` takes the two teams as a second argument, because deliveries do not contain team names or the batting order. The first team bats first.
+
+## B10. Auth and roles
+
+| Request | Answer |
+|---|---|
+| `POST /api/auth/signup` `{email,password,name}` | 201 `{ "token": "...", "user": {...} }` |
+| `POST /api/auth/login` `{email,password}` | 200 `{ "token": "...", "user": {...} }` |
+| `GET /api/auth/me` | 200 `{ "user": {...} }` |
+| `POST /api/matches/:id/simulate` `{balls}`, admin only | 200 `{ "balls": [...] }` in the B2 shape |
+
+- `user` is `{ "id": 7, "email": "asha@example.com", "name": "Asha", "role": "fan" }`.
+- Emails are trimmed and stored in lowercase. A name is 1 to 40 characters, a password at least 8 characters and at most 72 bytes.
+- Signup always creates a `fan`. A `role` in the request is ignored. The admin comes from `ADMIN_EMAIL` and `ADMIN_PASSWORD` at startup.
+- Tokens are JWTs signed with HS256, valid for 7 days, sent as `Authorization: Bearer <token>`. The role is read from the database on every request, never from the token.
+- A wrong password and an unknown email give the same 401.
+- After 10 failed logins for one email within 15 minutes, login returns 429, even with the right password. A successful login resets the count.
+- `/simulate` bowls `balls` extra balls now, from 1 to 6, default 1. The regular schedule does not change. It returns 503 if this server does not hold the simulator lock.

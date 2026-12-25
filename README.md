@@ -2,7 +2,7 @@
 
 A real-time cricket match centre. See [SPEC.md](SPEC.md) for the API contract.
 
-Built so far: an always-live demo match (scoring engine, simulator, storage), the match API, live balls over WebSocket with replay, and a simple scoreboard.
+Built so far: an always-live demo match (scoring engine, simulator, storage), the match API, live balls over WebSocket with replay, sign up and log in with roles, and a simple scoreboard.
 
 ## Run locally
 
@@ -35,12 +35,16 @@ npm run loadtest -- --url http://localhost:3000 --clients 50 --seconds 120 --chu
 
 Connects all the clients first, then makes `--churn` of them drop without warning and reconnect, and compares what each one received with `GET /balls`. It passes only if deliveries equal balls x clients, no ball is missing, repeated, changed or out of order, every live ball arrives within 1 second, and nobody is disconnected unexpectedly. `--runs 5` repeats the test and ends with one summary line per run.
 
+`--signups 20` also makes 20 new users sign up at once half-way. They stay in the database.
+
 ## Settings
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `PORT` | `3000` | Port to listen on |
 | `DATABASE_URL` | required | Postgres connection string |
+| `JWT_SECRET` | required | Signs login tokens. At least 32 random characters. Changing it logs everyone out |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | none | The admin account, created or updated at startup |
 | `BALL_INTERVAL_MS` | `2500` | Time between simulated balls |
 | `WS_PING_INTERVAL_MS` | `30000` | How often WebSocket clients are pinged |
 
@@ -51,8 +55,9 @@ Any host that runs a Dockerfile and supports WebSockets will work.
 1. Create a Postgres database on the host and copy its connection string.
 2. Create a web service from this repository, using the `Dockerfile`.
 3. Set `DATABASE_URL`. Use a direct connection, not a transaction pooler such as PgBouncer, because the simulator holds a session lock. Add `?sslmode=require` if the provider needs TLS. Most hosts set `PORT` themselves.
-4. Set the health check path to `/api/health`.
-5. Open the site. The status should turn to `Live` within a few seconds, and the score should change with every ball.
+4. Set `JWT_SECRET` to a random text of at least 32 characters. The server does not start without it. For an admin account, set `ADMIN_EMAIL` and `ADMIN_PASSWORD` too.
+5. Set the health check path to `/api/health`.
+6. Open the site. The status should turn to `Live` within a few seconds, and the score should change with every ball.
 
 The container runs migrations and then starts the server. Use a plan that does not sleep when idle, because the demo match must always be live.
 
@@ -61,6 +66,7 @@ To try the image locally:
 ```sh
 docker build -t krikbuzz-live .
 docker run --rm -p 3000:3000 --network krikbuzz_default \
+  -e JWT_SECRET=local-development-only-change-this-secret \
   -e DATABASE_URL=postgres://krikbuzz:krikbuzz@postgres:5432/krikbuzz krikbuzz-live
 ```
 
@@ -90,6 +96,12 @@ The demo produces about 35,000 balls a day. Sending them all for `since=0` would
 
 `GET /api/matches/:id` returns `oldest_seq`, the first ball still available. Someone who has been away for more than about 50 minutes can miss older runs, but never any of the current match.
 
+### Auth
+
+- Passwords are hashed with bcrypt at cost 10. On a 0.1 CPU server one hash takes over a second and shares the CPU with the live balls, so only one runs at a time. When many people sign up at once they wait in a queue, and the balls keep coming.
+- A token only says who the user is. The role is read from the database on every request, so a role change counts at once.
+- An unknown email is compared with a dummy hash, so its answer is the same as for a wrong password and takes as long.
+
 ## Scoring rules
 
 T20: 20 overs, 10 wickets, two innings. The first team listed bats first, and each team's first two players open.
@@ -104,11 +116,12 @@ Not modelled:
 ## Folders
 
 - `server/`: Express app, WebSocket endpoint, config and start script
-- `server/routes/`: match API
+- `server/routes/`: match API and auth API
 - `server/db/`: migration runner, SQL migrations, connection pool, and all match queries in `store.js`
 - `server/engine/`: scoring engine. `match.js` applies balls, `checks.js` rejects impossible ones, `views.js` builds the JSON shapes
 - `server/simulator/`: `script.js` decides each ball, `play.js` applies and stores it, `simulator.js` runs the clock and holds the lock
+- `server/auth/`: password hashing, tokens, middleware, login limit and admin setup
 - `server/ws.js`, `server/hub.js`: WebSocket connections, and live balls and replay
 - `scripts/`: load test
-- `client/`: React app. `liveConnection.js` keeps the connection, `matchState.js` updates the score and balls, `useLiveMatch.js` joins them to React
+- `client/`: React app. `liveConnection.js` keeps the connection, `matchState.js` updates the score and balls, `useLiveMatch.js` joins them to React, `useSession.js` keeps the login
 - `tests/`: Vitest tests
