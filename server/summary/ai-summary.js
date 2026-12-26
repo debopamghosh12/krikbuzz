@@ -17,7 +17,8 @@ What the facts are:
 Rules for every line:
 - One lively sentence of 40 to 120 characters, in plain English.
 - Name the team or player of the fact exactly as given. Name nobody else.
-- Always give the runs. For best_bowler give the wickets, for biggest_over the over as "over 14".
+- Say it as a commentator would, and work in most of the numbers: for total the runs, wickets and overs; for top_scorer the runs, balls, fours and sixes; for best_bowler the wickets, runs and overs. For biggest_over write the over as "over 14".
+- With 10 wickets, the team was "all out".
 - Write numbers as digits, exactly as given, with their unit: "65 off 48 balls", "3 wickets for 25 runs", "5 fours", "20 overs". Use no other number, also not as a word.
 - Do not say who won or will win, whether a player was out, or anything else the data does not say. Do not use "he", "she", "his" or "her".
 
@@ -34,7 +35,10 @@ export async function askForSummary(ai, facts, players) {
     timeoutMs: TIMEOUT_MS,
   });
   return lines && facts.flatMap((fact, id) => {
-    const text = lines.find((line) => line.id === id)?.text.trim();
-    return text === undefined ? [] : [{ fact, text, valid: isSummaryLineValid(text, fact.data, players) }];
+    const line = lines.find((l) => l.id === id)?.text.trim();
+    if (line === undefined) return [];
+    const text = (line.charAt(0).toUpperCase() + line.slice(1))
+      .replace(/\b1 (four|wicket|run|ball)s\b/g, '1 $1').replace(/\b1 sixes\b/g, '1 six');
+    return [{ fact, text, valid: isSummaryLineValid(text, fact.data, players) }];
   });
 }
