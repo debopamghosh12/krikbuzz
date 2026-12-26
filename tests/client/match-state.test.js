@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BALLS_KEPT, addBall, ballLabel, chaseOf, eventOf, groupByOver, needsDetail, updateDetail,
+  BALLS_KEPT, addBall, ballLabel, chaseOf, eventOf, groupByOver, heroOf, needsDetail, updateDetail,
 } from '../../client/src/matchState.js';
 
 const match = {
@@ -135,4 +135,23 @@ it.each([
   const shown = { runs: 0, batter_runs: 0, wicket: null, extras, ...fields };
   expect(ballLabel(shown)).toBe(label);
   expect(eventOf(shown)).toBe(event);
+});
+
+describe('who a big moment belongs to', () => {
+  const batting = [{ name: 'D. Ghosh', runs: 29, balls: 20 }, { name: 'K. Menon', runs: 6, balls: 3 }];
+  const now = { ...match, scorecard: { innings: [{ batting }] } };
+
+  it('a six: the batter and the new score', () => {
+    expect(heroOf(now, ball(11, { batter: 'K. Menon', batter_runs: 6 }))).toBe('K. Menon 6 (3)');
+  });
+
+  it('a wicket: the player who is out, also if it is not the batter who faced the ball', () => {
+    const wicket = { kind: 'run_out', player_out: 'D. Ghosh' };
+    expect(heroOf(now, ball(11, { batter: 'K. Menon', wicket }))).toBe('D. Ghosh 29 (20)');
+  });
+
+  it('leaves out figures the page does not know', () => {
+    expect(heroOf(now, ball(11, { batter: 'V. Nair', batter_runs: 4 }))).toBe('V. Nair');
+    expect(heroOf(now, ball(11, { run_id: 2, batter: 'K. Menon', batter_runs: 4 }))).toBe('K. Menon');
+  });
 });

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import Ask from './Ask.jsx';
 import Board from './Board.jsx';
 import Chat from './Chat.jsx';
@@ -11,12 +11,12 @@ import { Panel, TabList } from './Tabs.jsx';
 import { count } from './matchState.js';
 import { lookOf, themeOf } from './teams.js';
 import { useCommentary } from './useCommentary.js';
+import { useKeyboard } from './useKeyboard.js';
 import { useLiveMatch } from './useLiveMatch.js';
 import { useMediaQuery } from './useMediaQuery.js';
 import { useSummaries } from './useSummaries.js';
 import { useSession } from './useSession.js';
 
-const SLIM_BAR_PX = 48;
 const TABS = [
   { id: 'live', name: 'Live' },
   { id: 'scorecard', name: 'Scorecard' },
@@ -31,7 +31,6 @@ export default function App() {
   const { user, notice, logOut } = session;
   const [loginMode, setLoginMode] = useState(null); // null, 'login' or 'signup'
   const [tab, setTab] = useState('live');
-  const layout = useRef(null);
   const lines = useCommentary({
     matchId: 'demo', balls: data?.balls ?? [], isLive: status === 'live', subscribe,
   });
@@ -51,11 +50,13 @@ export default function App() {
     document.querySelector('meta[name="theme-color"]').content = lookOf(batting).base;
   }, [batting]);
 
-  function select(id) {
-    setTab(id);
-    // Start at the top of the new section, right under the slim scoreboard.
-    window.scrollTo(0, Math.min(window.scrollY, layout.current.offsetTop - SLIM_BAR_PX));
-  }
+  // Without room for two columns, the other sections lie over the Live page and
+  // scroll by themselves. So the Live page stays exactly where it was.
+  const isCovered = !isWide && selected !== 'live';
+  useEffect(() => {
+    document.documentElement.classList.toggle('covered', isCovered);
+  }, [isCovered]);
+  useKeyboard();
 
   // Every section stays mounted, so a half-written message is not lost.
   const section = (id, content) => (
@@ -93,6 +94,7 @@ export default function App() {
         status={status}
         updatedAt={data?.savedAt ?? data?.balls.at(-1)?.created_at}
         header={header}
+        isCovered={isCovered}
       />
       {notice && <p className="notice" role="alert">{notice}</p>}
       {data && problem && <p className="notice" role="alert">{problem}</p>}
@@ -103,13 +105,13 @@ export default function App() {
         {overResult && `Over ${overResult.over} is complete: ${count(overResult.runs, 'run')}.`}
       </p>
 
-      <main className="layout" ref={layout}>
+      <main className="layout">
         {isWide && (
           <section className="panel live" aria-label="Live, ball by ball">
             {data ? feed(data) : <p className="empty">{problem ?? 'Loading the match…'}</p>}
           </section>
         )}
-        <TabList tabs={tabs} selected={selected} onSelect={select} />
+        <TabList tabs={tabs} selected={selected} onSelect={setTab} />
         {!isWide && section('live', feed)}
         {section('scorecard', ({ match }) => <Scorecard match={match} summaries={summaries} />)}
         {section('predict', ({ match, balls }) => (

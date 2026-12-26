@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { callApi } from './api.js';
-import { mergeMessages } from './chatState.js';
+import { initialsOf, mergeMessages } from './chatState.js';
 import LoginPrompt from './LoginPrompt.jsx';
 
 const MAX_LENGTH = 300;
@@ -61,6 +61,15 @@ function MessageList({ messages, loadFailed, userId, isVisible }) {
     if (isVisible && atBottom.current) list.current.scrollTop = list.current.scrollHeight;
   }, [messages, isVisible]);
 
+  // The keyboard of a phone makes the list lower: keep the newest in view then too.
+  useEffect(() => {
+    const observer = new ResizeObserver(([{ target }]) => {
+      if (atBottom.current) target.scrollTop = target.scrollHeight;
+    });
+    observer.observe(list.current);
+    return () => observer.disconnect();
+  }, []);
+
   return (
     // Not announced by screen readers: a busy chat would talk over everything.
     <ol
@@ -74,11 +83,16 @@ function MessageList({ messages, loadFailed, userId, isVisible }) {
     >
       {!messages && !loadFailed && <li className="empty">Loading…</li>}
       {messages?.length === 0 && <li className="empty">No messages yet. Say hello!</li>}
-      {messages?.map(({ id, user_id, name, text }) => (
-        <li key={id} data-id={id} className={user_id === userId ? 'mine' : undefined}>
-          <strong>{name}{user_id === userId && ' (you)'}</strong> <span>{text}</span>
-        </li>
-      ))}
+      {messages?.map(({ id, user_id, name, text }, i) => {
+        // Several messages in a row by one fan show the name once.
+        const isNext = messages[i - 1]?.user_id === user_id;
+        return (
+          <li key={id} data-id={id} className={`${user_id === userId ? 'mine' : ''} ${isNext ? 'next' : ''}`}>
+            <span className={`avatar color-${Number(user_id) % 6}`} aria-hidden="true">{initialsOf(name)}</span>
+            <strong>{name}{user_id === userId && ' (you)'}</strong> <span className="bubble">{text}</span>
+          </li>
+        );
+      })}
     </ol>
   );
 }
@@ -126,8 +140,10 @@ function MessageForm({ send }) {
       <button type="submit" disabled={busy || waiting > 0 || text.trim() === ''}>
         {busy ? 'Sending…' : 'Send'}
       </button>
-      <p className="error" role="alert">{problem}</p>
-      <p className="note">Messages are checked by an AI service before they appear.</p>
+      <div className="form-foot">
+        <p className="error" role="alert">{problem}</p>
+        {!problem && <p className="note">An AI service checks every message before it appears.</p>}
+      </div>
     </form>
   );
 }

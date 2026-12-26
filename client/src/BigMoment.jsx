@@ -7,7 +7,7 @@ import { eventOf } from './matchState.js';
 const MOMENT_MS = 1_200;
 const WORDS = { four: 'Four', six: 'Six', wicket: 'Wicket' };
 
-// { seq, kind } for a moment after a big ball, otherwise null. The next ball
+// { ball, kind } for a moment after a big ball, otherwise null. The next ball
 // replaces it, so they never queue up. freshSeq: the newest ball that is not a
 // replay.
 export function useBigMoment(ball, freshSeq) {
@@ -15,22 +15,26 @@ export function useBigMoment(ball, freshSeq) {
   const isFresh = ball !== undefined && ball.seq === freshSeq;
   useEffect(() => {
     const kind = isFresh && !document.hidden ? eventOf(ball) : null;
-    setMoment(kind && { seq: ball.seq, kind });
+    setMoment(kind && { ball, kind });
     const timer = setTimeout(() => setMoment(null), MOMENT_MS);
     return () => clearTimeout(timer);
   }, [ball, isFresh]);
   return moment;
 }
 
-export default function BigMoment({ kind }) {
+// hero: who did it, or who is out, with their score.
+export default function BigMoment({ kind, hero }) {
   return (
     <>
       <div className={`sheet ${kind}`} aria-hidden="true">
         {kind === 'six' && <Burst />}
       </div>
       <div className={`word ${kind}`} aria-hidden="true">
-        <span>{WORDS[kind]}</span>
-        {kind === 'wicket' && <Stumps />}
+        <div className="word-line">
+          <span>{WORDS[kind]}</span>
+          {kind === 'wicket' && <Stumps />}
+        </div>
+        <p className="hero">{hero}</p>
       </div>
     </>
   );

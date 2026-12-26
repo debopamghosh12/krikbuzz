@@ -1,11 +1,12 @@
 // The top of the page: a flood of the batting team's colour with the score on
 // it. When it has scrolled away, a slim bar keeps the score in view. The slim
-// bar lies over the page, so showing it moves nothing.
+// bar lies over the page, so showing it moves nothing. On a phone the full
+// board belongs to the Live tab, and the other tabs only have the slim bar.
 // Every row has a fixed height from the start, so nothing jumps.
 import { useEffect, useRef, useState } from 'react';
 import Badge from './Badge.jsx';
 import BigMoment, { useBigMoment } from './BigMoment.jsx';
-import { ballLabel, chaseOf, count, eventOf, groupByOver } from './matchState.js';
+import { ballLabel, chaseOf, count, eventOf, groupByOver, heroOf } from './matchState.js';
 import { lookOf, themeOf } from './teams.js';
 
 const STATUS_TEXT = {
@@ -17,8 +18,9 @@ const STATUS_TEXT = {
 };
 
 // match and balls are undefined while loading. updatedAt: when the score was new.
-// header: the top bar, which lies on the same flood.
-export default function Board({ match: newest, balls = [], freshSeq, status, updatedAt, header }) {
+// header: the top bar, which lies on the same flood. isCovered: another tab is
+// open on a phone.
+export default function Board({ match: newest, balls = [], freshSeq, status, updatedAt, header, isCovered }) {
   const moment = useBigMoment(balls.at(-1), freshSeq);
   const match = useHeld(newest, moment !== null);
   const wipe = useWipe(match);
@@ -29,12 +31,15 @@ export default function Board({ match: newest, balls = [], freshSeq, status, upd
   const innings = match?.scorecard.innings[match.innings - 1];
   const batting = match?.batting_team;
   const other = match?.teams.find((team) => team !== batting);
+  const hero = moment && match ? heroOf(match, moment.ball) : null;
   const statusText = status === 'offline' && updatedAt
     ? `Offline, last updated at ${timeText(updatedAt)}` : STATUS_TEXT[status];
 
   return (
     <>
-      <div className="stage themed" style={themeOf(batting)}>
+      {/* Read out when it changes, whichever scoreboard is showing. */}
+      <p className="visually-hidden" role="status">{statusText}</p>
+      <div className={`stage themed ${isCovered ? 'covered' : ''}`} style={themeOf(batting)}>
         <Floodlights team={batting} />
         {header}
         <section className="board" aria-label="Scoreboard">
@@ -42,10 +47,10 @@ export default function Board({ match: newest, balls = [], freshSeq, status, upd
             <Badge team={batting} solid />
             <p>
               <b>{batting ?? 'Loading the match…'}</b>
-              {other && <span>v <Badge team={other} /> {other}</span>}
+              {other && <span>v <Badge team={other} plain /> {other}</span>}
             </p>
           </div>
-          <p className={`status ${status}`} role="status">{statusText}</p>
+          <p className={`status ${status}`}>{statusText}</p>
 
           <p className={`score ${moment?.kind ?? ''}`} ref={scoreRow}>
             <span className="visually-hidden">
@@ -62,7 +67,7 @@ export default function Board({ match: newest, balls = [], freshSeq, status, upd
             : <Batters innings={innings} />}
           <Bowler innings={innings} />
           <ThisOver match={match} balls={balls} />
-          {moment && <BigMoment key={moment.seq} kind={moment.kind} />}
+          {moment && <BigMoment key={moment.ball.seq} kind={moment.kind} hero={hero} />}
         </section>
         {wipe && (
           <div className="wipe" key={wipe.scene} style={themeOf(wipe.team)} aria-hidden="true">
@@ -71,16 +76,25 @@ export default function Board({ match: newest, balls = [], freshSeq, status, upd
         )}
       </div>
 
-      {/* A copy for the eyes only: screen readers have the scoreboard. */}
-      <div className={`slim-bar themed ${isSlim ? 'shown' : ''}`} style={themeOf(batting)} aria-hidden="true">
+      {/* Next to the full scoreboard it is a copy, for the eyes only. */}
+      <section
+        className={`slim-bar themed ${isSlim || isCovered ? 'shown' : ''} ${moment?.kind ?? ''}`}
+        style={themeOf(batting)}
+        aria-label="Scoreboard"
+        aria-hidden={!isCovered}
+      >
         <Badge team={batting} solid />
         <b>{score ? `${score.runs}/${score.wickets}` : '–'}</b>
-        <span>{score?.overs ?? '–'} ov</span>
-        {moment
-          ? <span className={`tag-event ${moment.kind}`}>{moment.kind}</span>
-          : <span className="slim-situation">{match && situation(match)}</span>}
-        <span className={`status ${status}`}>{STATUS_TEXT[status]}</span>
-      </div>
+        {moment ? (
+          <span className="flash" key={moment.ball.seq}><b>{moment.kind}</b> {hero}</span>
+        ) : (
+          <>
+            <span>{score?.overs ?? '–'} ov</span>
+            <span className="slim-situation">{match && situation(match)}</span>
+            <span className={`status ${status}`}>{STATUS_TEXT[status]}</span>
+          </>
+        )}
+      </section>
     </>
   );
 }
@@ -157,7 +171,7 @@ function Rates({ match }) {
   return (
     <p className="rates">
       <span>Run rate <b>{match ? match.score.run_rate.toFixed(2) : '–'}</b></span>
-      <span>Target <b>{match?.target ?? '–'}</b></span>
+      {match?.target && <span>Target <b>{match.target}</b></span>}
       {required && <span>Required <b>{required}</b></span>}
     </p>
   );

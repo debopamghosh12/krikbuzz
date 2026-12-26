@@ -2,8 +2,13 @@ import { expect, test } from 'vitest';
 import { lookOf, themeOf } from '../../client/src/teams.js';
 import { TEAMS } from '../../server/simulator/fixtures.js';
 
-const LIGHT = ['#faf7f2', '#ffffff', '#f1ece3']; // page, card and own row in styles.css
-const DARK = ['#0c0d12', '#15171e', '#20232d'];
+const LIGHT = ['#faf7f2', '#ffffff']; // page and card in styles.css
+const DARK = ['#0c0d12', '#15171e', '#20232d']; // and the tint
+const SOFT = '#5b5a60'; // the quiet text in the light theme
+
+// --tint in the light theme: 9% of the team's colour in white.
+const tintOf = (flood) => `#${[1, 3, 5].map((i) =>
+  Math.round(parseInt(flood.slice(i, i + 2), 16) * 0.09 + 255 * 0.91).toString(16)).join('')}`;
 
 function luminance(hex) {
   const [r, g, b] = [1, 3, 5]
@@ -32,7 +37,8 @@ test.each([...TEAMS.map(({ name }) => name), 'an unknown team'])('%s: all text i
   expect(contrast(accent, base), 'the accent on the scoreboard').toBeGreaterThanOrEqual(4.5);
   expect(contrast(accent, glow), 'the accent in a beam').toBeGreaterThanOrEqual(4.5);
   expect(contrast(onAccent, accent), 'text on the accent').toBeGreaterThanOrEqual(4.5);
-  for (const page of LIGHT) expect(contrast(link[0], page), `link on ${page}`).toBeGreaterThanOrEqual(4.5);
+  expect(contrast(SOFT, tintOf(flood)), 'quiet text on the tint').toBeGreaterThanOrEqual(4.5);
+  for (const page of [...LIGHT, tintOf(flood)]) expect(contrast(link[0], page), `link on ${page}`).toBeGreaterThanOrEqual(4.5);
   for (const page of DARK) expect(contrast(link[1], page), `link on ${page}`).toBeGreaterThanOrEqual(4.5);
 });
 

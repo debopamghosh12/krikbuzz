@@ -37,15 +37,16 @@ export function TabList({ tabs, selected, onSelect }) {
   );
 }
 
+// A closed panel is invisible but keeps its place, because an element that is not
+// displayed forgets how far it was scrolled.
 export function Panel({ id, selected, children }) {
   return (
     <section
-      className={`panel ${id}`}
+      className={`panel ${id} ${selected ? '' : 'closed'}`}
       role="tabpanel"
       id={`panel-${id}`}
       aria-labelledby={`tab-${id}`}
       tabIndex={0}
-      hidden={!selected}
     >
       {children}
     </section>

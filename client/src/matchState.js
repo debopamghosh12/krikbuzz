@@ -89,3 +89,13 @@ export function groupByOver(balls) {
   }
   return overs;
 }
+
+// Who made the big moment and their score: "D. Ghosh 29 (20)". The batter who
+// is out, or who hit the four or six. match already includes the ball. What the
+// page does not know is left out.
+export function heroOf(match, ball) {
+  const name = ball.wicket ? ball.wicket.player_out : ball.batter;
+  const innings = match.run_id === ball.run_id ? match.scorecard.innings[ball.innings - 1] : undefined;
+  const figures = innings?.batting.find((batter) => batter.name === name);
+  return figures ? `${name} ${figures.runs} (${figures.balls})` : name;
+}

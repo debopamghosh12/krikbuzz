@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { mergeMessages } from '../../client/src/chatState.js';
+import { initialsOf, mergeMessages } from '../../client/src/chatState.js';
 
 const messages = (...ids) => ids.map((id) => ({ id }));
 
@@ -13,3 +13,7 @@ it('keeps the newest 200', () => {
   const kept = mergeMessages(many, messages(251));
   expect([kept.length, kept[0].id, kept.at(-1).id]).toEqual([200, 52, 251]);
 });
+
+it.each([['Asha Roy', 'AR'], ['zoya', 'Z'], ['  A  B  C ', 'AC'], ['राधा शर्मा', 'रश'], ['😀 fan', '😀F']])(
+  'the initials of "%s" are %s', (name, initials) => expect(initialsOf(name)).toBe(initials),
+);
