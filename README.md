@@ -169,7 +169,7 @@ More in [how it works](docs/HOW-IT-WORKS.md), the [walkthrough](docs/WALKTHROUGH
 | `DATABASE_URL` | required | Postgres connection string |
 | `JWT_SECRET` | required | Signs login tokens. At least 32 random characters. Changing it logs everyone out |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | none | The admin account, created or updated at startup |
-| `GEMINI_API_KEY`, `GROQ_API_KEY` | none | Optional AI keys. See [AI](#ai) |
+| `GEMINI_API_KEY`, `GROQ_API_KEY` | none | Optional AI keys. See [Where AI is used](#where-ai-is-used) |
 | `BALL_INTERVAL_MS` | `2500` | Time between simulated balls |
 | `WS_PING_INTERVAL_MS` | `30000` | How often WebSocket clients are pinged |
 
