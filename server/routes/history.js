@@ -1,11 +1,10 @@
 // GET /api/matches/:id/history and /api/matches/:id/history/:runId
 import { Router } from 'express';
-import { createHistoryReader } from '../match-history.js';
 import { parseRunId } from '../validate.js';
 
-export function createHistoryRoutes({ pool, events, ballFirst }) {
+// history: see match-history.js.
+export function createHistoryRoutes({ getHistory, getScorecard }) {
   const router = Router();
-  const { getHistory, getScorecard } = createHistoryReader({ pool, events, ballFirst });
 
   router.get('/:id/history', async (req, res) => {
     const history = await getHistory(req.params.id);

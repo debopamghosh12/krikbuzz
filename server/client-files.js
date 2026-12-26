@@ -5,8 +5,12 @@
 // new deploy is seen at once. The build also writes a compressed .br copy of
 // the assets: sending that costs this small server no CPU.
 import { existsSync, readdirSync } from 'node:fs';
-import { extname, join } from 'node:path';
+import { extname, join, resolve } from 'node:path';
 import express from 'express';
+
+// The same as in client/src/pages.js. For any other path the page itself says
+// that it was not found, and the status must say so too.
+const PAGES = /^\/match\/demo(\/history\/\d+)?\/?$/;
 
 export function createClientFiles(dir) {
   const router = express.Router();
@@ -26,5 +30,12 @@ export function createClientFiles(dir) {
     next();
   });
   router.use(express.static(dir));
+
+  // The pages are drawn in the browser, so every one of them is index.html.
+  router.get(/.*/, (req, res, next) => {
+    if (!req.headers.accept?.includes('text/html')) return next(); // not a visitor
+    res.status(PAGES.test(req.path) ? 200 : 404).set('Cache-Control', 'public, max-age=0');
+    res.sendFile(resolve(dir, 'index.html'));
+  });
   return router;
 }

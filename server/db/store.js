@@ -65,6 +65,22 @@ export async function getBallsSince(db, matchId, since, limit = null) {
   return rows.map(toBall);
 }
 
+// The script and progress of the current run, and the match's own teams. Before
+// the very first ball: script 1, which is about to start.
+export async function getCurrentRun(db, matchId) {
+  const { rows } = await db.query(
+    `SELECT matches.teams AS default_teams, COALESCE(run.script_id, 1) AS script_id,
+            COALESCE(last_seq - run.start_seq + 1, 0) AS balls_bowled
+     FROM matches LEFT JOIN LATERAL (
+       SELECT script_id, start_seq FROM match_runs
+       WHERE match_id = matches.id AND start_seq <= last_seq ORDER BY run_id DESC LIMIT 1
+     ) AS run ON true
+     WHERE id = $1`,
+    [matchId],
+  );
+  return rows[0];
+}
+
 // Milliseconds since the newest ball, by the database's clock. Null if none.
 export async function getLastBallAge(db, matchId) {
   const { rows } = await db.query(

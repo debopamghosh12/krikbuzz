@@ -33,6 +33,8 @@ async function main() {
   const port = await server.listen(config.port);
   console.log(`Krikbuzz Live is listening on port ${port}`);
   simulator.start();
+  // The match reports take a small CPU a moment, so do not leave that to the first visitor.
+  fetch(`http://localhost:${port}/api/home`).catch(() => {});
 
   let shuttingDown = false;
   async function shutDown(signal) {

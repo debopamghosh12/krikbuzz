@@ -22,7 +22,17 @@ export function createServer(config, pool, events = new EventEmitter(), simulato
   });
   const summarizer = createSummarizer({ pool, events, hub, ai });
   const ballFirst = createBallFirst(events);
-  const app = createApp({ pool, jwtSecret: config.jwtSecret, simulator, events, hub, ai, ballFirst });
+  const app = createApp({
+    pool,
+    jwtSecret: config.jwtSecret,
+    simulator,
+    events,
+    hub,
+    ai,
+    ballFirst,
+    tickMs: config.ballIntervalMs,
+    teamVariety: config.teamVariety,
+  });
   const httpServer = http.createServer(app);
   const { wss, close: closeWebSockets } = attachWebSocket(httpServer, pool, hub, {
     pingIntervalMs: config.wsPingIntervalMs,
