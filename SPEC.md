@@ -343,3 +343,33 @@ A message is `{ "id": 12, "user_id": 7, "name": "Asha", "text": "What a shot!", 
 - The match is known only as far as `as_of_seq`. If something does not exist yet, such as a result, the answer says so.
 - The question is sent to the AI provider, with the two team names. How a question was understood is remembered, never its answer. Questions about predictions, averages and careers are refused without asking the AI.
 - At most 200 questions a day go to the AI, so that moderation keeps most of the shared quota. After that, and whenever the AI is unavailable, common questions are recognised by keywords.
+- The question may be in Hindi, also in Devanagari. The answer is in English.
+
+## B16. Innings summary
+
+`GET /api/matches/:id/summaries` returns `{ "summaries": [...] }`: the finished innings of the current run, innings 1 first. A summary is:
+
+```json
+{
+  "run_id": 5,
+  "innings": 1,
+  "batting_team": "Kolkata Comets",
+  "text": "Kolkata Comets made 155/5 in 20.0 overs, at 7.75 runs an over. Mumbai Mariners need 156 to win.",
+  "highlights": [
+    "K. Menon made the most runs: 65 off 48 balls, with 5 fours and 3 sixes.",
+    "O. Mathew had the best bowling figures: 2 wickets for 39 runs in 4.0 overs.",
+    "Over 17, bowled by O. Mathew, brought 21 runs. No other over had more."
+  ],
+  "source": "template"
+}
+```
+
+- There are always exactly 3 highlights: top scorer, best bowling, biggest over. Code picks them.
+- `source` is `"ai"` if the AI worded all four lines, `"template"` if none, and `"mixed"` otherwise. The sentence about the target or the result is always written by code.
+- Everyone watching gets `{ "type": "innings_summary", ... }` with the same fields when the innings ends, and again when better words arrive. It has no `seq` and is not replayed.
+- An AI line is shown only if every number is the fact's own and has the right unit, and no other player or team is named. The AI gets only the four facts. It uses the commentary model and cache, and is asked at most 3 times about the same fact.
+
+## B17. Offline
+
+- The service worker saves only `/`, its assets and icons, `GET /api/matches` and `GET /api/matches/:id`. It uses them only when the server cannot be reached or answers with a 5xx.
+- A saved match has the extra response header `x-saved-at`, an ISO time. The server never sends it.

@@ -1,12 +1,85 @@
 # Krikbuzz Live
 
-A real-time cricket match centre. See [SPEC.md](SPEC.md) for the API contract.
+A real-time cricket match centre: a demo match that never stops, with fictional teams. The score reaches every fan within a second. A fan who loses the network gets every missed ball. Around it are over-by-over predictions, moderated chat, AI commentary and "Ask the match".
 
-Built so far: an always-live demo match (scoring engine, simulator, storage), the match API, live balls over WebSocket with replay, sign up and log in with roles, predictions with a live leaderboard, moderated fan chat, AI commentary, "Ask the match", and a mobile-first page.
+**Live:** *add the link of your deployed site here*
 
-<img src="docs/screenshots/phone-light-six.png" width="240" alt="Phone, light theme: a six on the scoreboard"> <img src="docs/screenshots/phone-light-predict.png" width="240" alt="Phone: predicting the next over"> <img src="docs/screenshots/phone-dark-scorecard.png" width="240" alt="Phone, dark theme: the scorecard">
+<img src="docs/screenshots/phone-light-six.png" width="200" alt="Phone, light theme: a six on the scoreboard"> <img src="docs/screenshots/phone-light-predict.png" width="200" alt="Phone: predicting the next over"> <img src="docs/screenshots/phone-dark-scorecard.png" width="200" alt="Phone, dark theme: the scorecard"> <img src="docs/screenshots/phone-voice.png" width="200" alt="Phone: a spoken question and its answer">
 
-## Run locally
+<img src="docs/screenshots/desktop-light-predict.png" width="820" alt="Desktop: the live feed beside predictions and the leaderboard">
+
+## Try it in 5 minutes
+
+1. Open the page. A ball is bowled every 2.5 seconds, each with a line of commentary.
+2. Turn off the network for 20 seconds, then on again. The missed balls appear, in order.
+3. Sign up, open **Predict** and pick a bucket for the next over. The points come when that over ends.
+4. In **Ask**, press *Speak* or type "who is the top scorer?". Then try "who will win?", which it refuses.
+5. Install the page as an app, go offline and open it again: the last scorecard is still there.
+
+## What is built
+
+| | Feature | Where |
+|---|---|---|
+| **M1** | Sign up, log in, fan and admin roles checked on the server | `server/auth/` |
+| **M2** | Every ball stored with a sequence number, scoreboard correct to the ball | `server/engine/`, `server/simulator/` |
+| **M3** | WebSocket feed to every fan, replay of missed balls after a reconnect | `server/hub.js`, `client/src/liveConnection.js` |
+| **M4** | Predictions that lock with the over's first ball, points 10 / 3 / 0, live leaderboard | `server/predictions/` |
+| **M5** | Live chat, 5 messages per 10 seconds, abuse blocked with a 422 | `server/chat/` |
+| **M6** | A line of commentary for every ball, and "Ask the match" | `server/commentary/`, `server/ask/` |
+| **M7** | Mobile-first page, light and dark, keyboard and screen-reader support | `client/src/` |
+| **G2** | Innings summary with 3 highlights | `server/summary/` |
+| **Bonus** | Voice "Ask the match" in English or Hindi | `client/src/voice.js`, `server/ask/hindi.js` |
+| **Bonus** | Installable app with the last scorecard offline | `client/public/sw.js` |
+
+Not built: G1 (two instances with Redis) and push notifications. Two instances can run together during a deploy, see [the walkthrough](docs/WALKTHROUGH.md).
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Browser
+    Page["React page"]
+    SW["Service worker<br/>last page and scorecard"]
+  end
+  subgraph Server["One Node process"]
+    Sim["Simulator<br/>holds the Postgres lock"] --> Engine["Scoring engine<br/>pure functions"]
+    Hub["WebSocket hub<br/>last 300 balls in memory"]
+    API["HTTP API<br/>auth, matches, predict, chat, ask"]
+    Words["Scorer, commentator,<br/>innings summaries"]
+  end
+  DB[("Postgres")]
+  AI["Gemini, Groq<br/>optional"]
+  Sim -- "1. store the ball" --> DB
+  Sim -- "2. announce it" --> Hub
+  Sim -- "over or ball done" --> Words
+  Hub == "balls, live and missed" ==> Page
+  Words -- "results and text" --> Hub
+  Words --> DB
+  Page --- SW
+  Page <-- "HTTP" --> API
+  API --> DB
+  API -- "chat and results" --> Hub
+  API -. "chat text, questions" .-> AI
+  Words -. "facts of a ball or innings" .-> AI
+```
+
+A ball is stored first and announced second. Everything else, and above all AI, happens after that and can fail without touching the feed.
+
+## Where AI is used
+
+| Part | What the AI does | What code does | Without AI |
+|---|---|---|---|
+| Commentary | Words one line from the facts of one ball | Checks every number, name and result in the line | A template line, written by code |
+| Innings summary | Words four facts | Picks the facts, checks each line, adds who won | Template lines |
+| Ask the match | Turns the question into queries from a fixed list | Reads the scorecard and writes the answer | Keywords recognise the common questions, others get "busy" |
+| Chat moderation | Judges a message in its context | Blocks clear abuse from a word list first | Only the word list. Milder abuse can get through |
+
+- **AI is not used for** the balls, the score, predictions, points or the leaderboard. The simulator and the engine are plain code, and the AI never sees the scorecard.
+- **Not every line is written by AI.** A ball gets its template at once. An AI line replaces it a little later if it passes the checks. The 12 match scripts repeat, so most lines come from the cache after about two hours.
+- "Without AI" means no key, no quota, an error or a slow answer. The app then runs fully, and no ball is delayed.
+- **Privacy:** the text of chat messages and questions is sent to Google Gemini, or Groq as the fallback, without names, emails or ids. On Gemini's free tier, Google may use it to improve its products.
+
+## Run it
 
 Needs Node 20.19+ and Docker (for Postgres only).
 
@@ -20,16 +93,20 @@ npm start          # migrations, then the server on http://localhost:3000
 
 For client work with hot reload, run `npm run dev:server` and `npm run dev:client` in two terminals.
 
-## Test
+## Test it
 
 ```sh
-npm run db:up
-npm test
+npm test                                              # all tests, on real Postgres
+npm run contract -- --url http://localhost:3000       # Part A of SPEC.md, from the outside
+npm run loadtest -- --url http://localhost:3000 --clients 50 --seconds 120 --churn 10
+npm run ai:check                                      # real AI calls, needs keys
 ```
 
-Tests create and drop their own databases. Set `TEST_DATABASE_URL` to use another Postgres; its user must be allowed to create databases.
+- **Tests** create and drop their own databases and use a fake AI server. Set `TEST_DATABASE_URL` to use another Postgres.
+- **Contract tests** print one line per check. They create 3 users named "Contract Test" and one chat message, which stay. Set `CONTRACT_ADMIN_EMAIL` and `CONTRACT_ADMIN_PASSWORD` to check `/simulate` as an admin too. Run them once a minute at most.
+- GitHub Actions runs the tests, the build and the contract tests on every push, without AI keys.
 
-### Load test
+<details><summary>More about the load test</summary>
 
 ```sh
 npm run loadtest -- --url http://localhost:3000 --clients 50 --seconds 120 --churn 10
@@ -42,6 +119,47 @@ Connects all the clients first, then makes `--churn` of them drop without warnin
 `--predict` signs every client up first, then makes each one predict every next over and read its points after it, as the page does. `--chat` makes each client send a chat message every 10 seconds, and `--ask` a question. `--every 30` changes the 10 seconds. Those users, predictions and messages stay in the database too, and show on the page, so use it only on a test database.
 
 To test a server in Docker Desktop, run the load test in a container too. Docker's clock can drift from the computer's by half a second within a minute, which shows up as false latency.
+
+</details>
+
+## Load test results
+
+Docker image limited to 0.1 CPU and 512 MB, like a small free server. Postgres and the clients ran on the same computer without a limit, so a real host will be slower. Measured on 26 December 2026:
+
+| 50 clients, 10 of them dropping and reconnecting | Innings 1 ends during the test | The match ends during the test | With chat and questions from every client |
+|---|---|---|---|
+| Ball deliveries | 1800 of 1800 | 1500 of 1500 | 1500 of 1500 |
+| Missing, repeated, out of order | 0 | 0 | 0 |
+| Latency p50 / p99 | 5 / 9 ms | 6 / 9 ms | 5 / 12 ms |
+| Slowest ball | 13 ms | 9 ms | 13 ms |
+| Within 1 second | 100% | 100% | 100% |
+
+A simulated AI answered in these tests. The contract tests pass 29 of 29 on the same limited image.
+
+Earlier and harder runs did not all pass: 200 clients had balls up to 1.35 s late, and one run with far more chat and questions than normal had a ball at 1.14 s. No ball was ever lost.
+
+Lighthouse on a phone, run locally: performance 98 to 99, accessibility 100, best practices 100.
+
+## Known limits
+
+- **One small server.** One process sends every ball. Numbers for growing are in [the walkthrough](docs/WALKTHROUGH.md).
+- **A restart** pauses the match until the server is up again, about 12 seconds at 0.1 CPU. No ball is lost or repeated.
+- **Password hashing** takes over a second at 0.1 CPU and runs one at a time, so 20 people signing up at once wait up to 30 seconds. The balls do not wait.
+- **Older balls are deleted.** The current match and the 5 before it are kept.
+- **Commentary checks** catch wrong numbers, names and results. A small invented detail, such as "with ease", can slip through.
+- **Voice** depends on the browser and was tested with simulated speech, not a real microphone. Firefox has no speech recognition. Answers are in English.
+- **Tested in Chrome only**, not in Safari or Firefox.
+
+## Design decisions
+
+- **Postgres does the hard parts:** gapless `seq`, one simulator, no double predictions and no prediction after the first ball are all enforced with row locks, an advisory lock and a unique constraint. No Redis or queue to run.
+- **Replay before live:** a reconnecting client is registered first, so no ball can fall between replay and live.
+- **The engine is pure.** The same functions bowl the match, rebuild it after a restart and make the scorecard.
+- **AI only words or classifies**, and code checks it. That is why no number can be invented.
+- **The ball comes first:** other requests wait for a moment while a ball is due.
+- **Few packages:** Express, ws, pg, bcrypt and jsonwebtoken on the server, React on the client.
+
+More in [how it works](docs/HOW-IT-WORKS.md), the [walkthrough](docs/WALKTHROUGH.md) and the API contract in [SPEC.md](SPEC.md).
 
 ## Settings
 
@@ -77,96 +195,6 @@ docker run --rm -p 3000:3000 --network krikbuzz_default \
   -e DATABASE_URL=postgres://krikbuzz:krikbuzz@postgres:5432/krikbuzz krikbuzz-live
 ```
 
-## How the live match works
-
-- Every 2.5 seconds the simulator picks a delivery from the current script, applies it with the scoring engine and stores it. There are 12 scripts, played in rotation.
-- `seq` goes up by exactly 1 per ball and never resets. A ball is stored by one SQL statement that moves `last_seq` only if it is still the value we expect, which also locks the match row, and inserts the ball only then. So there are no gaps or duplicates. One statement is one transaction and one trip to the database, which keeps a ball fast on a busy server.
-- One simulator runs across all instances. It holds a Postgres advisory lock on its own connection and writes balls on that same connection. If the connection drops, the lock and the ability to write go together, and any instance can take over.
-- After a restart or an error, it replays the stored balls and carries on with the next one. Missed ticks are not made up.
-
-### How a reconnecting fan gets missed balls
-
-`server/hub.js` sends each new ball to everyone watching. For a client that connects with `since=<its last seq>`:
-
-1. The hub registers it first and starts queueing live balls for it. If it replayed first and registered afterwards, a ball bowled in between would be lost.
-2. It sends `hello`.
-3. It sends every ball after `since`, from memory (the last 300 balls) or from the database.
-4. It sends the queue, skipping any ball the replay already included. From then on balls go straight through.
-
-The hub remembers the last seq it sent to each client and only ever sends the next one. If a live ball arrives with a gap before it, the missing balls are fetched first. That covers a deploy, when the old server is still bowling and the new one already has clients: the new server also announces the balls the old one stores, about once a second.
-
-On the client, `client/src/liveConnection.js` remembers the seq of the last good ball. If the connection closes, nothing arrives for 8 seconds, or a seq is skipped, it drops the socket and connects again with `since=<that seq>`.
-
-### The page
-
-- The scoreboard sticks to the top in every section. Its rows have fixed heights, so nothing moves when a ball arrives. Phones and tablets have tabs at the bottom. From 1024 px, the live feed stays on the left and the other sections open beside it.
-- Each ball carries the score but not the batters' and bowler's figures. `scorecardState.js` works those out between two requests for the match, and a test compares it with the real engine for every ball of all 12 scripts.
-- Screen readers hear wickets, over results and connection changes, not every ball. Light and dark follow the system, and animations stop with "reduce motion".
-- The build compresses the assets once, and `server/client-files.js` sends them that way: 66 KB of JavaScript instead of 247 KB, at no CPU cost.
-- The scoreboard numbers use the font Teko (Open Font License), built into the stylesheet.
-
-### Retention
-
-The demo produces about 35,000 balls a day. Sending them all for `since=0` would freeze a small server, and they would slowly fill the database. So only the current run and the 5 before it keep their balls, roughly 1,500 in all. Older balls are deleted in the background when a new run starts. The `match_runs` row of every run, with its script and result, is kept.
-
-`GET /api/matches/:id` returns `oldest_seq`, the first ball still available. Someone who has been away for more than about 50 minutes can miss older runs, but never any of the current match.
-
-### Auth
-
-- Passwords are hashed with bcrypt at cost 10. On a 0.1 CPU server one hash takes over a second and shares the CPU with the live balls, so only one runs at a time. When many people sign up at once they wait in a queue, and the balls keep coming.
-- A token only says who the user is. The role is read from the database on every request, so a role change counts at once.
-- An unknown email is compared with a dummy hash, so its answer is the same as for a wrong password and takes as long.
-
-### Predictions
-
-- **Locking.** The lock check and the insert are one transaction that holds the match row `FOR SHARE`. Storing a ball updates the same row, which has to wait for that. So a prediction is either committed before the over's first ball, or it waits for that ball, sees it and is refused.
-- **One at a time.** Overlapping shared locks could keep a ball waiting, so each server handles one prediction at a time.
-- **No double predictions.** A unique constraint on match, run, innings, over and user decides, also when requests arrive together.
-- **Scoring.** The server with the simulator lock scores after the ball that ends an over is stored, and the simulator does not wait for it. Each pass scores every unscored prediction whose over is finished. So anything left by a crash is picked up when a simulator takes the lock, and anything left by a database error after the next over.
-- Then `over_result` goes to everyone watching, with the top 10 of this match.
-
-### Fan chat
-
-A message goes through these steps, and nothing is stored or shown before the last one:
-
-1. **Rate limit:** 5 messages per user in any 10 seconds. It is counted before anything slow happens, so parallel requests cannot get past it.
-2. **Local filter** (`server/chat/filter.js`): blocks clear abuse from a word list. It sees through capitals, repeated letters, spacing, punctuation and swaps such as `@` for `a`. It compares whole words, so Scunthorpe is fine.
-3. **AI moderation:** judges what depends on context. The message is sent as data, apart from the instructions. An answer that is not exactly the expected shape is ignored, so a message cannot talk the AI into anything else. It could still fool the AI into allowing it, but the local filter has already run by then.
-4. If the AI does not answer within 3 seconds, the local filter's decision stands. Milder or cleverly worded abuse can then get through.
-
-### Commentary
-
-Every ball gets one line, and no ball ever waits for it (`server/commentary/`):
-
-1. When a ball is stored and sent, the simulator says so and carries on. The commentator works on its own, on the connection pool.
-2. If the same facts were described before, the AI line comes from the cache. The 12 scripts repeat, so after about 2 hours of play nearly every line does.
-3. Otherwise a template line goes out at once, and the ball waits in a queue. Up to 16 balls go to the AI in one call, at most every 40 seconds, and only when 8 are waiting or the oldest has waited 2 minutes. Good lines are kept and replace their templates. Facts whose line was rejected 3 times keep their template for good, so they stop using the quota.
-
-`check.js` decides whether an AI line is good. It knows the facts and rejects what it cannot match with them: a number, a name, "four" on a dot ball, the wrong kind of wicket. It cannot recognise every invented detail, such as where the ball went. The prompt forbids those.
-
-Only the server with the simulator lock does this. Each pass looks for all balls of the match without a line, so whatever a crash left behind is repaired.
-
-### The ball comes first
-
-On 0.1 CPU a burst of requests could hold up a ball by more than a second. Two things prevent that. A ball is stored in one trip to the database, and `server/ball-first.js` makes API requests wait from 150 ms before a ball is due until it has been sent.
-
-### Ask the match: why it cannot invent a number
-
-The AI only chooses which question was asked. `understand.js` gets back something like `{"name": "batter_stats", "player": "Menon"}` and throws away anything of another shape. `queries.js` then reads the scorecard and fills in a fixed sentence. The AI never sees the scorecard, and nothing it writes is shown.
-
-Behind Render, `req.ip` would be a proxy's address and all guests would share one limit. `server/proxies.js` lists the proxies to skip.
-
-### AI
-
-The app runs fully without AI keys. With them, `server/ai/client.js` asks the models below. Moderation and Ask try three, in this order: `gemini-3.1-flash-lite`, then `openai/gpt-oss-20b` and `openai/gpt-oss-120b` on Groq. Each gets half of the time left, so of moderation's 3 seconds Gemini gets 1.5. A model that is paused or out of budget is skipped at once.
-
-- **Privacy:** the text of chat messages is sent to Google or Groq for moderation, and the text of questions to understand them, without the sender's name, email or id. On Gemini's free tier, Google may use it to improve its products. Chat text is never logged.
-- **Quotas:** each model has its own limit per minute and per day, set in `.env` (see `.env.example`). Commentary has its own model and no fallback, so it cannot use up the quota for chat. After a 429, a 403 or 3 errors in a row, a model is paused for a minute, and longer each time.
-- **Startup:** the server reads each provider's model list once while it starts. The first `fetch` is expensive on 0.1 CPU, and during a match it made balls more than a second late.
-- **Models:** the IDs were checked in the providers' docs on 26 December 2026. Models retire, so run the check below when AI stops answering.
-
-`npm run ai:check` makes about 26 real calls (14 with `-- --quick`) with the keys in `.env`. It shows whether the models exist and answer as expected, 12 real commentary lines, and the answers to 8 questions.
-
 ## Scoring rules
 
 T20: 20 overs, 10 wickets, two innings. The first team listed bats first, and each team's first two players open.
@@ -182,14 +210,15 @@ Not modelled:
 
 - `server/`: Express app, WebSocket endpoint, config and start script
 - `server/routes/`: match, auth, prediction, chat and ask API
-- `server/db/`: migration runner, SQL migrations, connection pool, and the queries: `store.js` for matches, `users.js`, `predictions.js`, `chat.js`, `commentary.js`
+- `server/db/`: migration runner, SQL migrations, connection pool, and the queries: `store.js` for matches, `users.js`, `predictions.js`, `chat.js`, `commentary.js`, `summaries.js`
 - `server/engine/`: scoring engine. `match.js` applies balls, `checks.js` rejects impossible ones, `views.js` builds the JSON shapes
 - `server/simulator/`: `script.js` decides each ball, `play.js` applies and stores it, `simulator.js` runs the clock and holds the lock
 - `server/auth/`: password hashing, tokens, middleware, login limit and admin setup
 - `server/predictions/`: `rules.js` holds buckets and points, `scorer.js` scores finished overs and announces them
 - `server/chat/`: word list, local filter and moderation
 - `server/commentary/`: `facts.js` has a ball's facts and the template lines, `ai-lines.js` the prompt, `check.js` accepts or rejects AI lines, `commentator.js` runs it all
-- `server/ask/`: `understand.js` turns a question into queries with AI, `keywords.js` without, `queries.js` answers them, `players.js` finds the player that is meant
+- `server/summary/`: `facts.js` picks what a summary says, `ai-summary.js` has the prompt, `check.js` accepts or rejects AI lines, `summarizer.js` runs it
+- `server/ask/`: `understand.js` turns a question into queries with AI, `keywords.js` without, `queries.js` answers them, `players.js` finds the player that is meant, `hindi.js` reads Hindi letters
 - `server/ball-first.js`: makes other work wait while a ball is due
 - `server/match-detail.js`: reads the scorecard, for the match and ask routes
 - `server/numbers.js`: turns number words into digits
@@ -197,6 +226,7 @@ Not modelled:
 - `server/rate-limit.js`: limits actions per user or address
 - `server/queue.js`: runs jobs one at a time, for password hashes and predictions
 - `server/ws.js`, `server/hub.js`: WebSocket connections, and live balls and replay
-- `scripts/`: load test and AI check
-- `client/`: React app. `liveConnection.js` keeps the connection, `matchState.js` updates the score and balls, `scorecardState.js` the players' figures, `useLiveMatch.js` joins them to React, `useSession.js` keeps the login, `predictionState.js` works out which over can be predicted, `chatState.js` joins chat messages, `commentaryState.js` and `useCommentary.js` find the line for each ball
+- `scripts/`: contract tests, load test and AI check
+- `.github/workflows/`: tests on every push
+- `client/`: React app. `liveConnection.js` keeps the connection, `matchState.js` updates the score and balls, `scorecardState.js` the players' figures, `useLiveMatch.js` joins them to React, `useSession.js` keeps the login, `predictionState.js` works out which over can be predicted, `chatState.js` joins chat messages, `commentaryState.js` and `useCommentary.js` find the line for each ball, `summaryState.js` and `useSummaries.js` keep the innings summaries, `voice.js` listens and speaks. `public/sw.js` makes it work offline
 - `tests/`: Vitest tests
