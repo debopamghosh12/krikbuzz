@@ -75,8 +75,8 @@ docker run --rm -p 3000:3000 --network krikbuzz_default \
 
 ## How the live match works
 
-- Every 2.5 seconds the simulator picks a delivery from the current script, applies it with the scoring engine and stores it in one transaction. There are 12 scripts, played in rotation.
-- `seq` goes up by exactly 1 per ball and never resets. The transaction locks the match row and checks `last_seq`, so there are no gaps or duplicates.
+- Every 2.5 seconds the simulator picks a delivery from the current script, applies it with the scoring engine and stores it. There are 12 scripts, played in rotation.
+- `seq` goes up by exactly 1 per ball and never resets. A ball is stored by one SQL statement that moves `last_seq` only if it is still the value we expect, which also locks the match row, and inserts the ball only then. So there are no gaps or duplicates. One statement is one transaction and one trip to the database, which keeps a ball fast on a busy server.
 - One simulator runs across all instances. It holds a Postgres advisory lock on its own connection and writes balls on that same connection. If the connection drops, the lock and the ability to write go together, and any instance can take over.
 - After a restart or an error, it replays the stored balls and carries on with the next one. Missed ticks are not made up.
 
@@ -107,7 +107,7 @@ The demo produces about 35,000 balls a day. Sending them all for `since=0` would
 
 ### Predictions
 
-- **Locking.** The lock check and the insert are one transaction that holds the match row `FOR SHARE`. Storing a ball takes the same row `FOR UPDATE`. So a prediction is either committed before the over's first ball, or it waits for that ball, sees it and is refused.
+- **Locking.** The lock check and the insert are one transaction that holds the match row `FOR SHARE`. Storing a ball updates the same row, which has to wait for that. So a prediction is either committed before the over's first ball, or it waits for that ball, sees it and is refused.
 - **One at a time.** Overlapping shared locks could keep a ball waiting, so each server handles one prediction at a time.
 - **No double predictions.** A unique constraint on match, run, innings, over and user decides, also when requests arrive together.
 - **Scoring.** The server with the simulator lock scores after the ball that ends an over is stored, and the simulator does not wait for it. Each pass scores every unscored prediction whose over is finished. So anything left by a crash is picked up when a simulator takes the lock, and anything left by a database error after the next over.
@@ -122,16 +122,34 @@ A message goes through these steps, and nothing is stored or shown before the la
 3. **AI moderation:** judges what depends on context. The message is sent as data, apart from the instructions. An answer that is not exactly the expected shape is ignored, so a message cannot talk the AI into anything else. It could still fool the AI into allowing it, but the local filter has already run by then.
 4. If the AI does not answer within 3 seconds, the local filter's decision stands. Milder or cleverly worded abuse can then get through.
 
+### Commentary
+
+Every ball gets one line, and no ball ever waits for it (`server/commentary/`):
+
+1. When a ball is stored and sent, the simulator says so and carries on. The commentator works on its own, on the connection pool.
+2. If the same facts were described before, the AI line comes from the cache. The 12 scripts repeat, so after about 2 hours of play nearly every line does.
+3. Otherwise a template line goes out at once, and the ball waits in a queue. Every 40 seconds up to 16 balls go to the AI in one call. Good lines are kept and replace their templates.
+
+`check.js` decides whether an AI line is good. It knows the facts and rejects what it cannot match with them: a number, a name, "four" on a dot ball, the wrong kind of wicket. It cannot recognise every invented detail, such as where the ball went. The prompt forbids those.
+
+Only the server with the simulator lock does this. Each pass looks for all balls of the match without a line, so whatever a crash left behind is repaired.
+
+### Ask the match: why it cannot invent a number
+
+The AI only chooses which question was asked. `understand.js` gets back something like `{"name": "batter_stats", "player": "Menon"}` and throws away anything of another shape. `queries.js` then reads the scorecard and fills in a fixed sentence. The AI never sees the scorecard, and nothing it writes is shown.
+
+Behind Render, `req.ip` would be a proxy's address and all guests would share one limit. `server/proxies.js` lists the proxies to skip.
+
 ### AI
 
 The app runs fully without AI keys. With them, `server/ai/client.js` asks the models below. Moderation and Ask try three, in this order: `gemini-3.1-flash-lite`, then `openai/gpt-oss-20b` and `openai/gpt-oss-120b` on Groq. Each gets half of the time left, so of moderation's 3 seconds Gemini gets 1.5. A model that is paused or out of budget is skipped at once.
 
-- **Privacy:** the text of chat messages is sent to Google or Groq for moderation, without the sender's name, email or id. On Gemini's free tier, Google may use it to improve its products. Chat text is never logged.
+- **Privacy:** the text of chat messages is sent to Google or Groq for moderation, and the text of questions to understand them, without the sender's name, email or id. On Gemini's free tier, Google may use it to improve its products. Chat text is never logged.
 - **Quotas:** each model has its own limit per minute and per day, set in `.env` (see `.env.example`). Commentary has its own model and no fallback, so it cannot use up the quota for chat. After a 429, a 403 or 3 errors in a row, a model is paused for a minute, and longer each time.
 - **Startup:** the server reads each provider's model list once while it starts. The first `fetch` is expensive on 0.1 CPU, and during a match it made balls more than a second late.
 - **Models:** the IDs were checked in the providers' docs on 26 December 2026. Models retire, so run the check below when AI stops answering.
 
-`npm run ai:check` makes about 20 real calls (10 with `-- --quick`) with the keys in `.env` and shows whether the models exist and answer as expected.
+`npm run ai:check` makes about 26 real calls (14 with `-- --quick`) with the keys in `.env`. It shows whether the models exist and answer as expected, 12 real commentary lines, and the answers to 8 questions.
 
 ## Scoring rules
 
@@ -147,17 +165,21 @@ Not modelled:
 ## Folders
 
 - `server/`: Express app, WebSocket endpoint, config and start script
-- `server/routes/`: match, auth, prediction and chat API
-- `server/db/`: migration runner, SQL migrations, connection pool, and the queries: `store.js` for matches, `users.js`, `predictions.js`, `chat.js`
+- `server/routes/`: match, auth, prediction, chat and ask API
+- `server/db/`: migration runner, SQL migrations, connection pool, and the queries: `store.js` for matches, `users.js`, `predictions.js`, `chat.js`, `commentary.js`
 - `server/engine/`: scoring engine. `match.js` applies balls, `checks.js` rejects impossible ones, `views.js` builds the JSON shapes
 - `server/simulator/`: `script.js` decides each ball, `play.js` applies and stores it, `simulator.js` runs the clock and holds the lock
 - `server/auth/`: password hashing, tokens, middleware, login limit and admin setup
 - `server/predictions/`: `rules.js` holds buckets and points, `scorer.js` scores finished overs and announces them
 - `server/chat/`: word list, local filter and moderation
+- `server/commentary/`: `facts.js` has a ball's facts and the template lines, `ai-lines.js` the prompt, `check.js` accepts or rejects AI lines, `commentator.js` runs it all
+- `server/ask/`: `understand.js` turns a question into queries with AI, `keywords.js` without, `queries.js` answers them, `players.js` finds the player that is meant
+- `server/match-detail.js`: reads the scorecard, for the match and ask routes
+- `server/numbers.js`: turns number words into digits
 - `server/ai/`: `client.js` calls the AI models, `budget.js` keeps to their limits
-- `server/rate-limit.js`: limits actions per user
+- `server/rate-limit.js`: limits actions per user or address
 - `server/queue.js`: runs jobs one at a time, for password hashes and predictions
 - `server/ws.js`, `server/hub.js`: WebSocket connections, and live balls and replay
 - `scripts/`: load test and AI check
-- `client/`: React app. `liveConnection.js` keeps the connection, `matchState.js` updates the score and balls, `useLiveMatch.js` joins them to React, `useSession.js` keeps the login, `predictionState.js` works out which over can be predicted, `chatState.js` joins chat messages
+- `client/`: React app. `liveConnection.js` keeps the connection, `matchState.js` updates the score and balls, `useLiveMatch.js` joins them to React, `useSession.js` keeps the login, `predictionState.js` works out which over can be predicted, `chatState.js` joins chat messages, `commentaryState.js` and `useCommentary.js` find the line for each ball
 - `tests/`: Vitest tests

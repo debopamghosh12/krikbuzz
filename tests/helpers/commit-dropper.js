@@ -1,5 +1,5 @@
-// A proxy in front of Postgres that can lose the reply to one COMMIT: the
-// database commits, but the client only sees its connection drop.
+// A proxy in front of Postgres that can lose the reply after a ball is stored:
+// the database commits, but the client only sees its connection drop.
 import net from 'node:net';
 
 export async function createCommitDropper(databaseUrl) {
@@ -11,7 +11,7 @@ export async function createCommitDropper(databaseUrl) {
     const postgres = net.connect(Number(target.port), target.hostname);
     let losingReply = false;
     client.on('data', (data) => {
-      if (armed && data.includes('COMMIT')) {
+      if (armed && data.includes('INSERT INTO balls')) {
         armed = false;
         losingReply = true;
       }

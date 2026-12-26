@@ -128,7 +128,8 @@ it('match ids that cannot exist are a 404', async () => {
 });
 
 describe('a prediction racing with the first ball of its over', () => {
-  // A connection that stops just before COMMIT until we let it go on.
+  // A connection that stops just before it commits until we let it go on. A ball
+  // is one statement that commits by itself, so here it gets a BEGIN and COMMIT.
   async function pausedBeforeCommit() {
     const client = await db.pool.connect();
     let reached;
@@ -139,11 +140,14 @@ describe('a prediction racing with the first ball of its over', () => {
       atCommit,
       resume,
       async query(text, params) {
-        if (text === 'COMMIT') {
-          reached();
-          await mayGoOn;
-        }
-        return client.query(text, params);
+        const isBall = text.includes('INSERT INTO balls');
+        if (isBall) await client.query('BEGIN');
+        const result = text === 'COMMIT' ? null : await client.query(text, params);
+        if (!isBall && text !== 'COMMIT') return result;
+        reached();
+        await mayGoOn;
+        await client.query('COMMIT');
+        return result;
       },
       release: (err) => client.release(err),
     };

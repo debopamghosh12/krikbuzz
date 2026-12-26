@@ -11,7 +11,7 @@ const oneAtATime = createQueue(200);
 // Returns { prediction }, or { problem: 'unknown_match' | 'locked' | 'duplicate' }.
 //
 // The lock check and the insert are one transaction that holds the match row
-// FOR SHARE. saveBall takes the same row FOR UPDATE, so the two cannot overlap:
+// FOR SHARE. saveBall updates the same row, so the two cannot overlap:
 // either we commit before the over's first ball is stored, or we wait for that
 // ball, see it and refuse.
 export async function createPrediction(pool, { matchId, userId, innings, over, bucket }) {

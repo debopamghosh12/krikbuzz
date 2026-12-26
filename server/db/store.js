@@ -55,39 +55,38 @@ export async function getLastBallAge(db, matchId) {
   return rows[0]?.age ?? null;
 }
 
-// Stores one ball in one transaction. The match row is locked first, so seq can
-// only move from `seq - 1` to `seq`: no gaps and no duplicates.
-// `client` must be a single connection. On any error the caller must close it,
-// which rolls back whatever was not committed.
-export async function saveBall(client, { matchId, seq, run, delivery, outcome, result }) {
-  await client.query('BEGIN');
-  const { rows } = await client.query('SELECT last_seq FROM matches WHERE id = $1 FOR UPDATE', [
-    matchId,
-  ]);
-  if (rows[0].last_seq !== seq - 1) {
-    await client.query('ROLLBACK');
-    throw new Error(`Expected last_seq ${seq - 1} but the database has ${rows[0].last_seq}`);
-  }
+// One statement, so one transaction: all of it happens or nothing.
+// 1. next_seq locks the match row, and moves last_seq only if it is what we expect.
+// 2. The other steps read next_seq, so without it they do nothing.
+const SAVE_BALL = `
+  WITH next_seq AS (
+    UPDATE matches SET last_seq = $2 WHERE id = $1 AND last_seq = $2 - 1 RETURNING last_seq
+  ), new_run AS (
+    INSERT INTO match_runs (match_id, run_id, script_id, start_seq)
+    SELECT $1, $3, $4, $2 FROM next_seq WHERE $5::int = $2
+  ), run_result AS (
+    UPDATE match_runs SET result = $10 FROM next_seq
+    WHERE match_id = $1 AND run_id = $3 AND $10::jsonb IS NOT NULL
+  )
+  INSERT INTO balls (match_id, seq, run_id, innings, "over", delivery, outcome)
+  SELECT $1, $2, $3, $6, $7, $8, $9 FROM next_seq
+  RETURNING *`;
 
-  if (run.start_seq === seq) {
-    await client.query(
-      'INSERT INTO match_runs (match_id, run_id, script_id, start_seq) VALUES ($1, $2, $3, $4)',
-      [matchId, run.run_id, run.script_id, seq],
-    );
+// Stores one ball. The match row is locked first, so seq can only move from
+// `seq - 1` to `seq`: no gaps and no duplicates. It is one round trip to the
+// database on purpose: with one for each step, a busy server delayed the ball at
+// every step.
+// `client` must be a single connection. After any error the caller must close it
+// and reload, because we may not know whether the ball was stored.
+export async function saveBall(client, { matchId, seq, run, delivery, outcome, result }) {
+  const { rows } = await client.query(SAVE_BALL, [
+    matchId, seq, run.run_id, run.script_id, run.start_seq,
+    outcome.innings, outcome.over, delivery, outcome, result,
+  ]);
+  if (rows.length === 0) {
+    throw new Error(`Could not store ball ${seq}: the last ball in the database is not ${seq - 1}`);
   }
-  const inserted = await client.query(
-    `INSERT INTO balls (match_id, seq, run_id, innings, "over", delivery, outcome)
-     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
-    [matchId, seq, run.run_id, outcome.innings, outcome.over, delivery, outcome],
-  );
-  if (result) {
-    await client.query('UPDATE match_runs SET result = $3 WHERE match_id = $1 AND run_id = $2', [
-      matchId, run.run_id, result,
-    ]);
-  }
-  await client.query('UPDATE matches SET last_seq = $2 WHERE id = $1', [matchId, seq]);
-  await client.query('COMMIT');
-  return toBall(inserted.rows[0]);
+  return toBall(rows[0]);
 }
 
 // Deletes balls from before `firstRunToKeep`. match_runs rows are never deleted.
