@@ -2,7 +2,9 @@
 
 A real-time cricket match centre. See [SPEC.md](SPEC.md) for the API contract.
 
-Built so far: an always-live demo match (scoring engine, simulator, storage), the match API, live balls over WebSocket with replay, sign up and log in with roles, predictions with a live leaderboard, moderated fan chat, and a simple scoreboard.
+Built so far: an always-live demo match (scoring engine, simulator, storage), the match API, live balls over WebSocket with replay, sign up and log in with roles, predictions with a live leaderboard, moderated fan chat, AI commentary, "Ask the match", and a mobile-first page.
+
+<img src="docs/screenshots/phone-light-six.png" width="240" alt="Phone, light theme: a six on the scoreboard"> <img src="docs/screenshots/phone-light-predict.png" width="240" alt="Phone: predicting the next over"> <img src="docs/screenshots/phone-dark-scorecard.png" width="240" alt="Phone, dark theme: the scorecard">
 
 ## Run locally
 
@@ -94,6 +96,14 @@ docker run --rm -p 3000:3000 --network krikbuzz_default \
 The hub remembers the last seq it sent to each client and only ever sends the next one. If a live ball arrives with a gap before it, the missing balls are fetched first. That covers a deploy, when the old server is still bowling and the new one already has clients: the new server also announces the balls the old one stores, about once a second.
 
 On the client, `client/src/liveConnection.js` remembers the seq of the last good ball. If the connection closes, nothing arrives for 8 seconds, or a seq is skipped, it drops the socket and connects again with `since=<that seq>`.
+
+### The page
+
+- The scoreboard sticks to the top in every section. Its rows have fixed heights, so nothing moves when a ball arrives. Phones and tablets have tabs at the bottom. From 1024 px, the live feed stays on the left and the other sections open beside it.
+- Each ball carries the score but not the batters' and bowler's figures. `scorecardState.js` works those out between two requests for the match, and a test compares it with the real engine for every ball of all 12 scripts.
+- Screen readers hear wickets, over results and connection changes, not every ball. Light and dark follow the system, and animations stop with "reduce motion".
+- The build compresses the assets once, and `server/client-files.js` sends them that way: 66 KB of JavaScript instead of 247 KB, at no CPU cost.
+- The scoreboard numbers use the font Teko (Open Font License), built into the stylesheet.
 
 ### Retention
 
@@ -188,5 +198,5 @@ Not modelled:
 - `server/queue.js`: runs jobs one at a time, for password hashes and predictions
 - `server/ws.js`, `server/hub.js`: WebSocket connections, and live balls and replay
 - `scripts/`: load test and AI check
-- `client/`: React app. `liveConnection.js` keeps the connection, `matchState.js` updates the score and balls, `useLiveMatch.js` joins them to React, `useSession.js` keeps the login, `predictionState.js` works out which over can be predicted, `chatState.js` joins chat messages, `commentaryState.js` and `useCommentary.js` find the line for each ball
+- `client/`: React app. `liveConnection.js` keeps the connection, `matchState.js` updates the score and balls, `scorecardState.js` the players' figures, `useLiveMatch.js` joins them to React, `useSession.js` keeps the login, `predictionState.js` works out which over can be predicted, `chatState.js` joins chat messages, `commentaryState.js` and `useCommentary.js` find the line for each ball
 - `tests/`: Vitest tests
