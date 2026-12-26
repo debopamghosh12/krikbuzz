@@ -61,6 +61,7 @@ function createClient(run) {
     balls: [], // { seq, text, createdAt, arrivedAt, live }
     lastSeq: null, // the last ball we have, or the newest ball when we joined
     socket: null,
+    retryTimer: null, // waiting to connect again after a failed or lost connection
     connected: false, // hello has arrived and the socket is still open
     plannedDrops: 0,
     lostConnections: 0, // closed without us asking
@@ -136,7 +137,7 @@ function open(client) {
     else client.lostConnections += 1;
     console.log(`${time(Date.now())} ${failed ? 'Failed connect' : 'Lost connection'}: ${reasonOf(error, code)}, `
       + `${ms(Date.now() - startedAt)} after opening it${failed ? `, last stage: ${stage}` : ''}`);
-    setTimeout(() => run.active && open(client), 1_000);
+    client.retryTimer = setTimeout(open, 1_000, client);
   });
 }
 
@@ -160,7 +161,10 @@ function reasonOf(error, closeCode) {
   return status ? `HTTP ${status}` : error.code ?? error.message;
 }
 
+// Also cancels a waiting retry. Otherwise the client would connect during its
+// planned absence and again after it, and every ball would arrive twice.
 function drop(client) {
+  clearTimeout(client.retryTimer);
   const { socket } = client;
   client.socket = null;
   client.connected = false;
