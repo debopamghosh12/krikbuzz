@@ -124,14 +124,14 @@ A message goes through these steps, and nothing is stored or shown before the la
 
 ### AI
 
-The app runs fully without AI keys. With them, `server/ai/client.js` asks Gemini first and Groq if Gemini cannot answer.
+The app runs fully without AI keys. With them, `server/ai/client.js` asks the models below. Moderation and Ask try three, in this order: `gemini-3.1-flash-lite`, then `openai/gpt-oss-20b` and `openai/gpt-oss-120b` on Groq. Each gets half of the time left, so of moderation's 3 seconds Gemini gets 1.5. A model that is paused or out of budget is skipped at once.
 
 - **Privacy:** the text of chat messages is sent to Google or Groq for moderation, without the sender's name, email or id. On Gemini's free tier, Google may use it to improve its products. Chat text is never logged.
-- **Quotas:** each model has its own limit per minute and per day, set in `.env` (see `.env.example`). Commentary has its own model, so it cannot use up the quota for chat. After a 429, a 403 or 3 errors in a row, a model is paused for a minute, and longer each time.
+- **Quotas:** each model has its own limit per minute and per day, set in `.env` (see `.env.example`). Commentary has its own model and no fallback, so it cannot use up the quota for chat. After a 429, a 403 or 3 errors in a row, a model is paused for a minute, and longer each time.
 - **Startup:** the server reads each provider's model list once while it starts. The first `fetch` is expensive on 0.1 CPU, and during a match it made balls more than a second late.
 - **Models:** the IDs were checked in the providers' docs on 26 December 2026. Models retire, so run the check below when AI stops answering.
 
-`npm run ai:check` makes about 14 real calls with the keys in `.env` and shows whether the models exist and answer as expected.
+`npm run ai:check` makes about 20 real calls (10 with `-- --quick`) with the keys in `.env` and shows whether the models exist and answer as expected.
 
 ## Scoring rules
 

@@ -1,4 +1,4 @@
-// Asks an AI model for JSON. Gemini first, Groq if Gemini cannot answer.
+// Asks an AI model for JSON. If one model cannot answer, the next one is tried.
 //
 // It never throws: the result is a checked value, or null when no model gave a
 // good answer in time, so every caller must have a plan without AI.
@@ -7,15 +7,19 @@ import { createBudget } from './budget.js';
 
 // settings: config.ai, see config.js. A provider without a key is left out.
 export function createAi({ gemini, groq }) {
-  const fallback = createModel(groq, groq.model, 'low');
+  // 'low' is the lowest effort that the Groq models have.
   const lists = {
-    // Different models have separate quotas, so commentary cannot use up the
-    // quota that moderation and Ask need.
-    commentary: [createModel(gemini, gemini.commentaryModel, 'low'), fallback],
-    chat: [createModel(gemini, gemini.chatModel, gemini.chatEffort), fallback],
+    // Different models have separate quotas. Commentary has one model and no
+    // fallback, so it cannot use up the quota that moderation and Ask need.
+    commentary: [createModel(gemini, gemini.commentaryModel, 'low')],
+    chat: [
+      createModel(gemini, gemini.chatModel, gemini.chatEffort),
+      createModel(groq, groq.model, 'low'),
+      createModel(groq, groq.secondModel, 'low'),
+    ],
   };
 
-  // use: 'commentary' or 'chat', the list of models to try.
+  // use: 'commentary' or 'chat' (moderation and Ask), the list of models to try.
   // system: our instructions. input: data, sent as JSON in a separate message.
   // schema: the JSON schema of the answer. check(answer) returns the value to
   // use, or null if the answer is not exactly what we asked for.
@@ -27,8 +31,9 @@ export function createAi({ gemini, groq }) {
       const left = giveUpAt - Date.now();
       if (left <= 0) break;
       if (!model.budget.take()) continue;
-      // Leave a third of the time for the fallback.
-      const limit = i < models.length - 1 ? (left * 2) / 3 : left;
+      // Half of the time left, so 3 s becomes 1.5, 0.75 and 0.75 s. A model that
+      // is paused or out of budget was skipped above and costs no time.
+      const limit = i < models.length - 1 ? left / 2 : left;
       const value = await tryModel(model, { system, input, schema, check }, limit);
       if (value !== null) return value;
     }
@@ -55,7 +60,7 @@ export async function warmUpAi({ gemini, groq }) {
 }
 
 function createModel(provider, name, effort) {
-  if (!provider.apiKey) return null;
+  if (!provider.apiKey || !name) return null;
   return { name, effort, url: `${provider.baseUrl}/chat/completions`, apiKey: provider.apiKey,
     budget: createBudget(provider) };
 }

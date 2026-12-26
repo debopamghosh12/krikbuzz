@@ -305,7 +305,7 @@ A message is `{ "id": 12, "user_id": 7, "name": "Asha", "text": "What a shot!", 
 
 ## B13. AI and moderation
 
-- A message is first checked by a local filter for clear abuse in English, Hindi and Hinglish. Then an AI model judges it. If no model answers within 3 seconds, or there is no key or quota, the local filter decides.
+- A message is first checked by a local filter for clear abuse in English, Hindi and Hinglish. Then an AI model judges it. Up to three models are tried in turn (Gemini, then two on Groq), 3 seconds in all. If none answers, or there is no key or quota, the local filter decides.
 - **The text of a chat message is sent to an AI provider (Google Gemini, or Groq as the fallback) for moderation.** The sender's name, email and id are not sent. The page says so next to the message box.
 - The AI's answer must be exactly `{ "allowed": true, "category": "ok" }` or `{ "allowed": false, "category": "abuse" | "hate" | "threat" | "harassment" | "sexual" }`. Anything else counts as no answer.
 - AI is optional and never needed for the live feed.

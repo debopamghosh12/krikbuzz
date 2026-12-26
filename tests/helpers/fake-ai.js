@@ -41,9 +41,9 @@ export function aiSettings({ gemini, groq } = {}) {
   const budget = { perMinute: 1_000, perDay: 1_000 };
   return {
     gemini: {
-      apiKey: null, commentaryModel: 'flash-lite', chatModel: 'helium', chatEffort: 'minimal', ...budget, ...gemini,
+      apiKey: null, commentaryModel: 'flash-lite', chatModel: 'flash-chat', chatEffort: 'minimal', ...budget, ...gemini,
     },
-    groq: { apiKey: null, model: 'oss', ...budget, ...groq },
+    groq: { apiKey: null, model: 'oss-20b', secondModel: 'oss-120b', ...budget, ...groq },
   };
 }
 

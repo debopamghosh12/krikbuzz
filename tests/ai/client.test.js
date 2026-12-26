@@ -30,7 +30,7 @@ it('sends instructions and data apart, and returns the checked value', async () 
   const [{ provider, body, authorization }] = fake.requests;
   expect([provider, authorization]).toEqual(['gemini', 'Bearer gemini-key']);
   expect(body).toMatchObject({
-    model: 'helium',
+    model: 'flash-chat',
     reasoning_effort: 'minimal',
     messages: [
       { role: 'system', content: 'Say a word.' },
@@ -41,11 +41,11 @@ it('sends instructions and data apart, and returns the checked value', async () 
 });
 
 it('commentary and chat use different models with their own budgets', async () => {
-  const ai = createAi({ ...fake.settings, gemini: { ...fake.settings.gemini, perDay: 1 }, groq: aiSettings().groq });
+  const ai = createAi({ ...fake.settings, gemini: { ...fake.settings.gemini, perDay: 1 }, groq: fake.settings.groq });
   expect(await ai.ask('commentary', REQUEST)).toBe('hello');
-  expect(await ai.ask('commentary', REQUEST)).toBeNull(); // used up
+  expect(await ai.ask('commentary', REQUEST)).toBeNull(); // used up, and never asks Groq
   expect(await ai.ask('chat', REQUEST)).toBe('hello');
-  expect(models()).toEqual(['flash-lite', 'helium']);
+  expect(models()).toEqual(['flash-lite', 'flash-chat']);
 });
 
 it.each([
@@ -59,6 +59,36 @@ it.each([
   expect(await createAi(fake.settings).ask('chat', REQUEST)).toBe('groq');
   expect(providers()).toEqual(['gemini', 'groq']);
   expect(Date.now() - started).toBeLessThan(600);
+});
+
+it('tries Gemini, then gpt-oss-20b, then gpt-oss-120b, each within its share of the time', async () => {
+  const times = [];
+  fake.answer = ({ model }) => {
+    times.push(Date.now());
+    return model === 'oss-120b' ? { word: 'last' } : 'hang';
+  };
+  expect(await createAi(fake.settings).ask('chat', { ...REQUEST, timeoutMs: 1_200 })).toBe('last');
+  expect(models()).toEqual(['flash-chat', 'oss-20b', 'oss-120b']);
+  expect(times[1] - times[0]).toBeGreaterThan(550); // half of 1200
+  expect(times[1] - times[0]).toBeLessThan(750);
+  expect(times[2] - times[1]).toBeGreaterThan(250); // half of the rest
+  expect(times[2] - times[1]).toBeLessThan(450);
+});
+
+it('skips gpt-oss-20b at once when it is paused or out of budget', async () => {
+  fake.answer = ({ model }) => ({ 'flash-chat': { status: 500 }, 'oss-20b': { status: 429 }, 'oss-120b': { word: 'last' } })[model];
+  const paused = createAi(fake.settings);
+  await paused.ask('chat', REQUEST);
+  fake.requests.length = 0;
+  expect(await paused.ask('chat', REQUEST)).toBe('last');
+  expect(models()).toEqual(['flash-chat', 'oss-120b']);
+
+  // Each Groq model has a budget of its own.
+  fake.answer = ({ model }) => (model === 'flash-chat' ? { status: 500 } : { word: model });
+  const small = createAi({ ...fake.settings, groq: { ...fake.settings.groq, perDay: 1 } });
+  const answers = [];
+  for (let i = 0; i < 3; i += 1) answers.push(await small.ask('chat', REQUEST));
+  expect(answers).toEqual(['oss-20b', 'oss-120b', null]);
 });
 
 it('is null, on time, when nothing answers, when all are down and without keys', async () => {
@@ -91,7 +121,7 @@ it('never logs keys, prompts or answers', async () => {
     await createAi(fake.settings).ask('chat', REQUEST);
   }
   const log = JSON.stringify(errors.mock.calls);
-  expect(errors).toHaveBeenCalledTimes(8);
+  expect(errors).toHaveBeenCalledTimes(12);
   for (const secret of ['private', '-key', 'secret details', 'Say a word']) expect(log).not.toContain(secret);
 });
 
@@ -136,7 +166,7 @@ it('warming up contacts only providers with a key, and survives any failure', as
 
 it('settings come from the environment, with defaults', () => {
   expect(loadAiConfig({}).gemini).toMatchObject({ apiKey: null, commentaryModel: 'gemini-3.5-flash-lite', chatModel: 'gemini-3.1-flash-lite', perDay: 450 });
-  expect(loadAiConfig({}).groq).toMatchObject({ model: 'openai/gpt-oss-20b', perDay: 90 });
+  expect(loadAiConfig({}).groq).toMatchObject({ model: 'openai/gpt-oss-20b', secondModel: 'openai/gpt-oss-120b', perDay: 90 });
   expect(loadAiConfig({ GROQ_API_KEY: 'k', GROQ_MODEL: 'm', GROQ_REQUESTS_PER_DAY: '7' }).groq)
     .toMatchObject({ apiKey: 'k', model: 'm', perDay: 7 });
 });
