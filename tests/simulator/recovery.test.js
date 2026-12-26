@@ -1,11 +1,12 @@
 // Failures must leave no gap, no duplicate, and the same match.
 import { afterEach, beforeEach, expect, it } from 'vitest';
+import { findMatch, loadMatch } from '../../server/db/store.js';
+import { playDelivery } from '../../server/simulator/play.js';
 import { createCommitDropper } from '../helpers/commit-dropper.js';
 import { createMigratedDatabase } from '../helpers/db.js';
 import {
   expectUnbrokenMatch, expectedDeliveries, lastSeq, oneTo, startSimulator, waitFor, waitForSeq,
 } from '../helpers/simulators.js';
-import { playBalls } from '../helpers/stored-match.js';
 
 let db;
 let simulators;
@@ -71,9 +72,16 @@ it('a dropped connection is replaced', async () => {
 it('a ball stored by someone else makes it reload', async () => {
   const simulator = start({ tickMs: 300 });
   await waitForSeq(db, 3);
-  const position = await lastSeq(db);
+  // Holding the match row makes sure that we store the next ball, not the simulator.
+  const other = await db.pool.connect();
+  await other.query('BEGIN');
+  await other.query("SELECT 1 FROM matches WHERE id = 'demo' FOR UPDATE");
+  const match = await loadMatch(other, await findMatch(other, 'demo'));
+  const position = match.last_seq;
   const next = (await expectedDeliveries(db, position + 1)).at(-1);
-  await playBalls(db.pool, 'demo', [next]);
+  await playDelivery(other, match, next);
+  await other.query('COMMIT');
+  other.release();
 
   await waitForSeq(db, position + 4);
   await simulator.stop();
