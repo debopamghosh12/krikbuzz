@@ -185,7 +185,7 @@ it.each([
   const arrivals = [];
   client.socket.on('message', (data) => {
     const message = JSON.parse(data);
-    if (message.type === 'ball') arrivals.push(Date.now() - Date.parse(message.created_at));
+    if (message.type === 'ball') arrivals.push(performance.now());
   });
   const started = Date.now();
   startSimulator(100);
@@ -193,7 +193,10 @@ it.each([
   const took = Date.now() - started;
   await simulator.stop();
   expect(took).toBeLessThan(25 * 100 + 1_000); // 100 ms a ball, plus the start
-  expect(Math.max(...arrivals)).toBeLessThan(250);
+  // The time between two balls on our own clock. created_at comes from Postgres,
+  // whose clock can differ when it runs in Docker.
+  const gaps = arrivals.slice(1).map((time, i) => time - arrivals[i]);
+  expect(Math.max(...gaps)).toBeLessThan(250);
   const balls = await storedBalls(db);
   await waitFor(async () => (await lines()).length === balls.length, 'a line for every ball');
 });
