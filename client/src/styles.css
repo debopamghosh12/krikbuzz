@@ -1007,6 +1007,21 @@ h1 {
   margin-right: 0.25rem;
 }
 
+/* A phone has no room for both in one line: the word, and below it who it was. */
+@media (max-width: 47.99rem) {
+  .flash {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    line-height: 1.1;
+  }
+
+  .flash b {
+    margin: 0;
+    font-size: 1.25rem;
+  }
+}
+
 @keyframes flash {
   from {
     opacity: 0;
