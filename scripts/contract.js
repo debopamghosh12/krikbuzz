@@ -71,7 +71,8 @@ async function connect(since) {
     // Our clock may differ from the server's. Half the round trip is close enough.
     if (message.type === 'pong') client.clockOffset = message.server_time - (message.t + Date.now()) / 2;
   });
-  await until(() => socket.readyState === WebSocket.OPEN, 'the WebSocket to open');
+  // Before hello the server has not added us yet, and would send us no messages.
+  await until(() => client.messages.some((m) => m.type === 'hello'), 'hello');
   socket.send(JSON.stringify({ type: 'ping', t: Date.now() }));
   return client;
 }
