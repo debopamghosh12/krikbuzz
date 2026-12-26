@@ -76,6 +76,7 @@ function open(client) {
 
   const socket = new WebSocket(url, { handshakeTimeout: 15_000 });
   client.socket = socket;
+  const startedAt = Date.now();
   let liveAfter = null;
 
   socket.on('message', (data) => {
@@ -112,15 +113,26 @@ function open(client) {
       }
     }
   });
-  socket.on('error', () => {}); // 'close' always follows
-  socket.on('close', () => {
+  let error = null;
+  socket.on('error', (err) => { error = err; }); // 'close' always follows
+  socket.on('close', (code) => {
     if (client.socket !== socket) return; // we dropped it on purpose
     client.connected = false;
     if (!run.active) return;
     if (liveAfter === null) client.failedConnects += 1;
     else client.lostConnections += 1;
+    console.log(`${time(Date.now())} ${liveAfter === null ? 'Failed connect' : 'Lost connection'}: ${reasonOf(error, code)}, `
+      + `${ms(Date.now() - startedAt)} after opening it`);
     setTimeout(() => run.active && open(client), 1_000);
   });
+}
+
+// ws puts the HTTP status of a refused connection only in the message:
+// "Unexpected server response: 503".
+function reasonOf(error, closeCode) {
+  if (!error) return `closed with code ${closeCode}`;
+  const status = error.message.match(/server response: (\d+)/)?.[1];
+  return status ? `HTTP ${status}` : error.code ?? error.message;
 }
 
 function drop(client) {
