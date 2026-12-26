@@ -57,6 +57,15 @@ export function chaseOf({ innings, target, score }) {
   return { runs: Math.max(0, target - score.runs), balls: 120 - overs * 6 - balls };
 }
 
+// The state of the match in a few words.
+export function situation(match) {
+  if (match.result) return match.result.text;
+  const chase = chaseOf(match);
+  if (!chase) return 'Batting first';
+  if (chase.runs === 0) return 'Target reached';
+  return `Need ${count(chase.runs, 'run')} from ${count(chase.balls, 'ball')}`;
+}
+
 // Whose colours the page wears: the team that is batting, and at the end the winner.
 export const ownerOf = (match) => match?.result?.winner ?? match?.batting_team;
 

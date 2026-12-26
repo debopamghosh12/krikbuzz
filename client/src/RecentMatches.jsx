@@ -1,8 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import Badge from './Badge.jsx';
+import MatchResult from './MatchResult.jsx';
 import Scorecard from './Scorecard.jsx';
 import { callApi } from './api.js';
-import { timeAgo } from './historyState.js';
 import { themeOf } from './teams.js';
 import { useHistory } from './useHistory.js';
 
@@ -73,7 +72,7 @@ function isOnScreen(element) {
 
 function RecentMatch({ matchId, run, isOpen, onOpen, onClose }) {
   const card = useRef(null);
-  const { run_id: runId, teams, innings, result, finished_at: finishedAt } = run;
+  const { run_id: runId, teams, result } = run;
 
   // Focus first: that also scrolls back to the card, before the scorecard goes.
   function close() {
@@ -90,20 +89,7 @@ function RecentMatch({ matchId, run, isOpen, onOpen, onClose }) {
         aria-expanded={isOpen}
         onClick={isOpen ? close : onOpen}
       >
-        {teams.map((team, i) => {
-          const hasWon = !result.winner || result.winner === team; // after a tie, both
-          return (
-            <span key={team} className={`side themed ${hasWon ? 'won' : ''}`} style={themeOf(team)}>
-              <Badge team={team} solid={hasWon} />
-              <span className="side-name">{team}</span>{' '}
-              <b>{innings[i].runs}/{innings[i].wickets}</b>{' '}
-              <small>({innings[i].overs}<span className="visually-hidden"> overs</span>)</small>{' '}
-            </span>
-          );
-        })}
-        <span className="recent-result">
-          <span>{result.text}</span> <small>{timeAgo(finishedAt, Date.now())}</small>
-        </span>
+        <MatchResult run={run} />
       </button>
       {isOpen && (
         <div className="recent-scorecard">

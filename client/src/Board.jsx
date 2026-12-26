@@ -6,17 +6,12 @@
 import { useEffect, useRef, useState } from 'react';
 import Badge from './Badge.jsx';
 import BigMoment, { useBigMoment } from './BigMoment.jsx';
+import Floodlights from './Floodlights.jsx';
 import MatchEnd from './MatchEnd.jsx';
-import { ballLabel, chaseOf, count, eventOf, groupByOver, heroOf, ownerOf } from './matchState.js';
-import { lookOf, themeOf } from './teams.js';
-
-const STATUS_TEXT = {
-  connecting: 'Connecting',
-  live: 'Live',
-  reconnecting: 'Reconnecting',
-  offline: 'Offline',
-  error: 'Disconnected',
-};
+import Numerals from './Numerals.jsx';
+import { ballLabel, chaseOf, eventOf, groupByOver, heroOf, ownerOf, situation } from './matchState.js';
+import { STATUS_TEXT, longStatus } from './statusText.js';
+import { themeOf } from './teams.js';
 
 // match and balls are undefined while loading. updatedAt: when the score was new.
 // header: the top bar, which lies on the same flood. isCovered: another tab is
@@ -34,8 +29,7 @@ export default function Board({ match: newest, balls = [], freshSeq, status, upd
   const owner = ownerOf(match);
   const other = match?.teams.find((team) => team !== batting);
   const hero = moment && match ? heroOf(match, moment.ball) : null;
-  const statusText = status === 'offline' && updatedAt
-    ? `Offline, last updated at ${timeText(updatedAt)}` : STATUS_TEXT[status];
+  const statusText = longStatus(status, updatedAt);
 
   return (
     <>
@@ -137,38 +131,6 @@ function useScrolledAway(ref) {
   return isAway;
 }
 
-// Beams from the two top corners and a big faint badge, cropped by the edge.
-function Floodlights({ team }) {
-  return (
-    <div className="floodlights" aria-hidden="true">
-      <svg className="beams" viewBox="0 0 100 100" preserveAspectRatio="none">
-        <linearGradient id="beam" x2="0" y2="1">
-          <stop className="beam-start" />
-          <stop className="beam-end" offset="1" />
-        </linearGradient>
-        <path fill="url(#beam)" d="M4 0H7L46 100H14ZM9 0H12L84 100H56ZM96 0H93L54 100H86ZM91 0H88L16 100H44Z" />
-      </svg>
-      <svg className="big-badge" viewBox="0 0 48 48"><path d={lookOf(team).badge} /></svg>
-    </div>
-  );
-}
-
-function timeText(iso) {
-  const time = new Date(iso);
-  const isToday = time.toDateString() === new Date().toDateString();
-  return time.toLocaleString([], {
-    hour: '2-digit', minute: '2-digit', ...(!isToday && { day: 'numeric', month: 'short' }),
-  });
-}
-
-function situation(match) {
-  if (match.result) return match.result.text;
-  const chase = chaseOf(match);
-  if (!chase) return 'Batting first';
-  if (chase.runs === 0) return 'Target reached';
-  return `Need ${count(chase.runs, 'run')} from ${count(chase.balls, 'ball')}`;
-}
-
 function Rates({ match }) {
   const chase = match && !match.result ? chaseOf(match) : null;
   const required = chase?.balls > 0 ? ((chase.runs * 6) / chase.balls).toFixed(2) : null;
@@ -178,22 +140,6 @@ function Rates({ match }) {
       {match?.target && <span>Target <b>{match.target}</b></span>}
       {required && <span>Required <b>{required}</b></span>}
     </p>
-  );
-}
-
-// The key contains the number, so a numeral that changes is new, and moves in.
-// "200/10" is set smaller, to fit on a small phone.
-function Numerals({ score }) {
-  const runs = String(score?.runs ?? '–');
-  const wickets = String(score?.wickets ?? '–');
-  const numerals = (text) => [...text].map((character, i) => (
-    <span key={`${i}${character}`}>{character}</span>
-  ));
-  return (
-    <span className={runs.length + wickets.length > 4 ? 'numerals long' : 'numerals'} aria-hidden="true">
-      {numerals(runs)}
-      <span className="wickets"><i />{numerals(wickets)}</span>
-    </span>
   );
 }
 

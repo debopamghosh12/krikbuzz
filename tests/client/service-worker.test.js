@@ -10,6 +10,8 @@ let version;
 let handlers;
 let fetched;
 
+const isPage = (path) => path === '/' || path.startsWith('/match');
+const pageHtml = () => `<script src="/assets/app-${version}.js"></script><meta content="/assets/match-${version}.js">`;
 const pathOf = (key) => new URL(key.url ?? key, ORIGIN).pathname;
 beforeEach(async () => {
   stored = new Map();
@@ -30,7 +32,7 @@ beforeEach(async () => {
     const path = pathOf(key);
     fetched.push(path);
     if (version === 'broken') return new Response('Bad gateway', { status: 502 });
-    return new Response(path === '/' ? `<script src="/assets/app-${version}.js"></script>` : `${path} v${version}`);
+    return new Response(isPage(path) ? pageHtml() : `${path} v${version}`);
   }
   const self = {
     addEventListener: (type, handler) => { handlers[type] = handler; },
@@ -51,8 +53,8 @@ async function fire(type, fields = {}) {
   return res;
 }
 // Returns the text, or 'untouched' if the browser handles the request itself.
-async function get(path, { method = 'GET', headers = {} } = {}) {
-  const request = { url: ORIGIN + path, method, headers: new Headers(headers) };
+async function get(path, { method = 'GET', headers = {}, mode = 'cors' } = {}) {
+  const request = { url: ORIGIN + path, method, headers: new Headers(headers), mode };
   const res = await fire('fetch', { request });
   return res ? res.text() : 'untouched';
 }
@@ -77,7 +79,7 @@ it('with a connection, the page and the match always come from the server', asyn
   online = false;
   expect(await get('/')).toContain('app-2.js');
   expect(await get('/assets/app-2.js')).toBe('/assets/app-2.js v2');
-  expect([...stored.keys()].filter((path) => path.startsWith('/assets/'))).toEqual(['/assets/app-2.js']);
+  expect([...stored.keys()].filter((path) => path.startsWith('/assets/'))).toEqual(['/assets/app-2.js', '/assets/match-2.js']);
 });
 
 it('offline, the saved match says when it was saved', async () => {
@@ -99,4 +101,16 @@ it('offline, the finished matches come from the saved list', async () => {
   expect(await get('/api/matches/demo/history')).toBe('/api/matches/demo/history v2');
   online = false;
   expect(await get('/api/matches/demo/history')).toBe('/api/matches/demo/history v2');
+});
+
+it('offline, home has its data, and every address opens the saved page with all its scripts', async () => {
+  version = 2;
+  expect(await get('/match/demo', { mode: 'navigate' })).toContain('app-2.js');
+  expect(await get('/api/home')).toBe('/api/home v2');
+  online = false;
+  for (const path of ['/', '/match/demo', '/match/demo/history/7', '/nope']) {
+    expect(await get(path, { mode: 'navigate' }), path).toContain('app-2.js');
+  }
+  expect(await get('/assets/match-2.js')).toBe('/assets/match-2.js v2');
+  expect(await get('/api/home')).toBe('/api/home v2');
 });

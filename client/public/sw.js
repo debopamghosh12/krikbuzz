@@ -9,16 +9,17 @@
 const CACHE = 'krikbuzz';
 const PAGE = '/';
 const FILES = ['/icon.svg', '/icon-192.png', '/manifest.webmanifest'];
-const MATCH = /^\/api\/matches(\/[^/]+(\/history)?)?$/; // the match list, one match, and its finished ones
+// Home, the match list, one match, and its finished ones.
+const DATA = /^\/api\/(home|matches(\/[^/]+(\/history)?)?)$/;
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     await savePage(await fetch(PAGE, { cache: 'no-cache' }));
     const cache = await caches.open(CACHE);
     await cache.addAll(FILES);
-    // The page asked for the match before this worker was there.
-    for (const path of ['/api/matches/demo', '/api/matches/demo/history']) {
-      await saveMatch(path, await fetch(path));
+    // The page asked for its data before this worker was there.
+    for (const path of ['/api/home', '/api/matches/demo', '/api/matches/demo/history']) {
+      await saveData(path, await fetch(path));
     }
     await self.skipWaiting();
   })());
@@ -32,9 +33,10 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET' || url.origin !== self.location.origin) return;
   if (request.headers.has('authorization')) return; // an answer for one person
 
-  if (url.pathname === PAGE) event.respondWith(networkFirst(event, PAGE, savePage));
-  else if (MATCH.test(url.pathname) && url.search === '') {
-    event.respondWith(networkFirst(event, url.pathname, (res) => saveMatch(url.pathname, res)));
+  // Every page is the same file, and draws what belongs to its address.
+  if (url.pathname === PAGE || request.mode === 'navigate') event.respondWith(networkFirst(event, PAGE, savePage));
+  else if (DATA.test(url.pathname) && url.search === '') {
+    event.respondWith(networkFirst(event, url.pathname, (res) => saveData(url.pathname, res)));
   } else if (url.pathname.startsWith('/assets/')) event.respondWith(savedFirst(request));
   else if (FILES.includes(url.pathname)) event.respondWith(networkFirst(event, url.pathname));
 });
@@ -59,8 +61,9 @@ async function savedFirst(request) {
   return (await caches.match(request)) ?? fetch(request);
 }
 
-// Saves the page together with the assets it uses, and removes those of older
-// versions, so page and assets always fit together.
+// Saves the page together with all assets of its version, also those it loads
+// later: the build lists them in the page, see vite.config.js. And it removes
+// those of older versions, so page and assets always fit together.
 async function savePage(res) {
   const html = await res.clone().text();
   const assets = html.match(/\/assets\/[^"]+/g) ?? [];
@@ -74,7 +77,7 @@ async function savePage(res) {
 }
 
 // Notes the time, which the page shows as "last updated at".
-async function saveMatch(path, res) {
+async function saveData(path, res) {
   if (!res.ok) return;
   const headers = { 'content-type': 'application/json', 'x-saved-at': new Date().toISOString() };
   const cache = await caches.open(CACHE);

@@ -7,6 +7,7 @@ import { BALLS_KEPT, addBall, needsDetail, updateDetail } from './matchState.js'
 
 const LOAD_RETRY_MS = 3_000;
 
+// The current match with its newest balls.
 async function loadMatch(matchId) {
   let savedAt = null;
   const match = await callApi(`/api/matches/${matchId}`, { onSaved: (time) => { savedAt = time; } });
@@ -26,7 +27,8 @@ async function loadMatch(matchId) {
 // overResult: the newest over_result message, or null if we may have missed one
 // subscribe(listener): calls it with every message that is not a ball, and
 // returns a function to stop
-export function useLiveMatch(matchId) {
+// load(matchId): how to get the first `data`. It must stay the same function.
+export function useLiveMatch(matchId, load = loadMatch) {
   const [data, setData] = useState(null);
   const [status, setStatus] = useState('connecting');
   const [problem, setProblem] = useState(null);
@@ -52,22 +54,22 @@ export function useLiveMatch(matchId) {
       setData(next);
     }
 
-    async function load() {
+    async function begin() {
       try {
-        const loaded = await loadMatch(matchId);
+        const loaded = await load(matchId);
         if (!active) return;
         show(loaded);
         setProblem(null);
         if (loaded.savedAt) {
           setStatus('offline');
-          loadTimer = setTimeout(load, LOAD_RETRY_MS);
+          loadTimer = setTimeout(begin, LOAD_RETRY_MS);
           return;
         }
         setStatus('connecting');
       } catch {
         if (!active) return;
         setProblem("Can't reach the server. Trying again…");
-        loadTimer = setTimeout(load, LOAD_RETRY_MS);
+        loadTimer = setTimeout(begin, LOAD_RETRY_MS);
         return;
       }
       connection = createLiveConnection({
@@ -115,14 +117,14 @@ export function useLiveMatch(matchId) {
       }, 100 + Math.random() * 400);
     }
 
-    load();
+    begin();
     return () => {
       active = false;
       clearTimeout(loadTimer);
       clearTimeout(detailTimer);
       connection?.stop();
     };
-  }, [matchId]);
+  }, [matchId, load]);
 
   return { data, status, problem, freshSeq, news, overResult, subscribe };
 }

@@ -1,4 +1,4 @@
-// What "Recent matches" shows. Pure functions.
+// What the finished and coming matches show. Pure functions.
 
 // The cards after loading the list again, newest first. The oldest match drops
 // out when a new one comes in. But a card that somebody is reading stays, and so
@@ -19,4 +19,10 @@ export function timeAgo(time, now) {
   if (hours < 24) return `${hours} h ago`;
   const days = Math.floor(hours / 24);
   return days === 1 ? '1 day ago' : `${days} days ago`;
+}
+
+// "in about 8 min". The start is an estimate, so never seconds. now: ms.
+export function timeUntil(time, now) {
+  const minutes = Math.round((Date.parse(time) - now) / 60_000);
+  return minutes < 1 ? 'any moment now' : `in about ${minutes} min`;
 }

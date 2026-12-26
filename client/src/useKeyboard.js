@@ -23,6 +23,7 @@ export function useKeyboard() {
     return () => {
       view.removeEventListener('resize', update);
       view.removeEventListener('scroll', update);
+      root.classList.remove('keyboard');
     };
   }, []);
 }

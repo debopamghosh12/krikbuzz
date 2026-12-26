@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { nextCards, timeAgo } from '../../client/src/historyState.js';
+import { nextCards, timeAgo, timeUntil } from '../../client/src/historyState.js';
 
 const run = (id) => ({ run_id: id });
 
@@ -20,4 +20,11 @@ it.each([
 ])('%i seconds later: %s', (seconds, text) => {
   const time = '2026-12-26T12:00:00.000Z';
   expect(timeAgo(time, Date.parse(time) + seconds * 1000)).toBe(text);
+});
+
+it.each([
+  [-300, 'any moment now'], [20, 'any moment now'], [31, 'in about 1 min'], [8 * 60 + 10, 'in about 8 min'],
+])('a match that starts in %i seconds: %s', (seconds, text) => {
+  const now = Date.parse('2026-12-26T12:00:00.000Z');
+  expect(timeUntil(new Date(now + seconds * 1000).toISOString(), now)).toBe(text);
 });

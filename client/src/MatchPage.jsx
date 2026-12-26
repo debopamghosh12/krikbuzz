@@ -5,20 +5,22 @@ import Charts from './Charts.jsx';
 import Chat from './Chat.jsx';
 import Leaderboard from './Leaderboard.jsx';
 import LiveFeed from './LiveFeed.jsx';
-import LoginDialog from './LoginDialog.jsx';
 import Predictions from './Predictions.jsx';
 import RecentMatches from './RecentMatches.jsx';
 import Scorecard from './Scorecard.jsx';
 import { Panel, TabList } from './Tabs.jsx';
+import TopBar from './TopBar.jsx';
 import { count, ownerOf } from './matchState.js';
-import { lookOf, themeOf } from './teams.js';
+import { HOME } from './pages.js';
+import { Link, usePage } from './router.jsx';
+import { themeOf } from './teams.js';
 import { useCommentary } from './useCommentary.js';
 import { useKeyboard } from './useKeyboard.js';
 import { useLiveMatch } from './useLiveMatch.js';
 import { useMediaQuery } from './useMediaQuery.js';
 import { useSummaries } from './useSummaries.js';
 import { useRunBalls } from './useRunBalls.js';
-import { useSession } from './useSession.js';
+import { useThemeColor } from './useThemeColor.js';
 
 const TABS = [
   { id: 'live', name: 'Live' },
@@ -28,11 +30,11 @@ const TABS = [
   { id: 'ask', name: 'Ask' },
 ];
 
-export default function App() {
+// The live match. session: from useSession. account: see TopBar. loginParts: see App.
+export default function MatchPage({ session, account, loginParts }) {
+  const heading = usePage('Live match | Krikbuzz Live');
   const { data, status, problem, freshSeq, news, overResult, subscribe } = useLiveMatch('demo');
-  const session = useSession();
-  const { user, notice, logOut } = session;
-  const [loginMode, setLoginMode] = useState(null); // null, 'login' or 'signup'
+  const { user } = session;
   const [tab, setTab] = useState('live');
   const lines = useCommentary({
     matchId: 'demo', balls: data?.balls ?? [], isLive: status === 'live', subscribe,
@@ -49,19 +51,19 @@ export default function App() {
   const tabs = isWide ? TABS.slice(1) : TABS;
   const selected = tabs.some((t) => t.id === tab) ? tab : tabs[0].id;
   const online = status === 'connecting' || status === 'live';
-  const logIn = () => setLoginMode('login');
+  const logIn = () => account.openLogin('login');
 
   // The whole page wears the colours of the team that is batting, or has won.
   const owner = ownerOf(data?.match);
-  useEffect(() => {
-    document.querySelector('meta[name="theme-color"]').content = lookOf(owner).base;
-  }, [owner]);
+  useThemeColor(owner);
 
   // Without room for two columns, the other sections lie over the Live page and
   // scroll by themselves. So the Live page stays exactly where it was.
   const isCovered = !isWide && selected !== 'live';
   useEffect(() => {
-    document.documentElement.classList.toggle('covered', isCovered);
+    const { classList } = document.documentElement;
+    classList.toggle('covered', isCovered);
+    return () => classList.remove('covered'); // the other pages scroll normally
   }, [isCovered]);
   useKeyboard();
 
@@ -76,20 +78,9 @@ export default function App() {
     : <LiveFeed match={match} balls={balls} lines={lines} summaries={summaries} />);
 
   const header = (
-    <header className="top-bar">
-      <h1>Krikbuzz Live</h1>
-      {user ? (
-        <p>
-          <span className="user-name">{user.name}</span>
-          <button type="button" className="quiet" onClick={logOut}>Log out</button>
-        </p>
-      ) : (
-        <p>
-          <button type="button" className="quiet" onClick={logIn}>Log in</button>
-          <button type="button" className="quiet" onClick={() => setLoginMode('signup')}>Sign up</button>
-        </p>
-      )}
-    </header>
+    <TopBar heading={heading} pageName="live match" account={account}>
+      <Link to={HOME} className="back">All matches</Link>
+    </TopBar>
   );
 
   return (
@@ -103,7 +94,7 @@ export default function App() {
         header={header}
         isCovered={isCovered}
       />
-      {notice && <p className="notice" role="alert">{notice}</p>}
+      {loginParts}
       {data && problem && <p className="notice" role="alert">{problem}</p>}
       {/* Screen readers announce changes in here: wickets and over results.
           The scoreboard does the same for the connection. Nothing else. */}
@@ -156,15 +147,6 @@ export default function App() {
         ))}
         {section('ask', ({ match }) => <Ask matchId={match.id} session={session} />)}
       </main>
-
-      {loginMode && (
-        <LoginDialog
-          mode={loginMode}
-          onChangeMode={setLoginMode}
-          session={session}
-          onClose={() => setLoginMode(null)}
-        />
-      )}
     </div>
   );
 }
