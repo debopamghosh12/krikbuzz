@@ -200,7 +200,7 @@ Every error returns `{ "error": "Human-readable message" }`.
 | 404 | Unknown match or unknown `/api` route |
 | 409 | Email already used, duplicate prediction, or prediction for an over that has started |
 | 422 | Chat message blocked by moderation |
-| 429 | Too many failed logins, or chat rate limit exceeded |
+| 429 | Too many failed logins, chat messages or questions |
 | 500 | Unexpected error, with no internal details in the response |
 | 503 | This server is not bowling (`/simulate`), or too many password checks or predictions are waiting |
 
@@ -309,3 +309,37 @@ A message is `{ "id": 12, "user_id": 7, "name": "Asha", "text": "What a shot!", 
 - **The text of a chat message is sent to an AI provider (Google Gemini, or Groq as the fallback) for moderation.** The sender's name, email and id are not sent. The page says so next to the message box.
 - The AI's answer must be exactly `{ "allowed": true, "category": "ok" }` or `{ "allowed": false, "category": "abuse" | "hate" | "threat" | "harassment" | "sexual" }`. Anything else counts as no answer.
 - AI is optional and never needed for the live feed.
+- Commentary facts and Ask questions are sent to the same providers, see B14 and B15. No names, emails or ids of users are sent.
+
+## B14. Commentary
+
+`GET /api/matches/:id/commentary?since=<seq>` returns `{ "commentary": [...] }`, one line for each stored ball with seq > since, ascending. `since` works as in `/balls`: missing means 0, invalid is 400. A line is:
+
+```json
+{ "seq": 1043, "text": "Menon launches Pillai for a huge six!", "source": "ai" }
+```
+
+- `source` is `"ai"`, or `"template"` for a line built by code.
+- Everyone watching gets `{ "type": "commentary", "seq", "text", "source" }` over the WebSocket, after the ball. The same seq can come again: an AI line replaces its template. Commentary is not replayed. After a reconnect, a client reads the GET endpoint.
+- The balls themselves never change. A line is deleted with its ball.
+- The AI gets only these facts of each ball: over, bowler, batter, runs, extras, wicket, and the score after it. Lines are kept by a hash of the facts and the prompt version, so a repeated script needs no new AI calls.
+- New balls go to the AI in batches of up to 16, at most one call every 40 seconds and one at a time. Only `gemini-3.5-flash-lite` is used. If it fails, the templates stay.
+- An AI line is shown only if code finds all of this true: at most 140 characters, every number is in the facts and used for the right thing, no name outside the facts, and nothing that contradicts the result, the extras or the wicket.
+
+## B15. Ask the match
+
+`POST /api/matches/:id/ask` `{question}`, with or without login, returns 200:
+
+```json
+{ "answer": "P. Sen is the top scorer of the match with 13 runs off 7 balls.", "source": "top_scorer", "as_of_seq": 22 }
+```
+
+- `question` is trimmed and has 1 to 300 characters, otherwise 400. An invalid token counts as no login.
+- 20 questions a minute for each user, or for each IP address without a login, then 429 with `Retry-After`.
+- **The AI never writes the answer and never sees the scorecard.** It turns the question into at most 3 queries from a fixed list, with an innings or a player name. Code checks them, runs them on the stored balls and fills in fixed sentences.
+- Queries: `score`, `top_scorer`, `batter_stats`, `bowler_stats`, `best_bowler`, `run_rate`, `target_and_required`, `current_players`, `last_ball`, `last_over`, `over_summary`, `extras`, `boundaries`, `wickets`, `result`. Ties name everyone.
+- `source` is the query name, several joined with `", "`, or `"refused"`. Refused are: anything the scorecard cannot answer, an unknown or ambiguous player, and questions nobody understood while the AI was unavailable.
+- Player names may be surnames and have small typos. The number of an over is read from the question by code.
+- The match is known only as far as `as_of_seq`. If something does not exist yet, such as a result, the answer says so.
+- The question is sent to the AI provider, with the two team names. How a question was understood is remembered, never its answer. Questions about predictions, averages and careers are refused without asking the AI.
+- At most 200 questions a day go to the AI, so that moderation keeps most of the shared quota. After that, and whenever the AI is unavailable, common questions are recognised by keywords.

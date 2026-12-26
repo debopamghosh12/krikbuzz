@@ -7,6 +7,7 @@
 // --predict logs every client in and predicts each next over, all within 2.5 s
 // of an over's first ball, and reads the points after it, as the page does.
 // --chat logs every client in and sends a chat message from each every 10 s.
+// --ask logs every client in and asks a question from each every 10 s.
 // Users made by these options stay in the database: loadtest-...@example.com.
 //
 // Every client is connected before the measured period starts, and connected
@@ -31,6 +32,7 @@ const { values: options } = parseArgs({
     signups: { type: 'string', default: '0' },
     predict: { type: 'boolean', default: false },
     chat: { type: 'boolean', default: false },
+    ask: { type: 'boolean', default: false },
   },
 });
 const baseUrl = options.url.replace(/\/+$/, '');
@@ -58,7 +60,7 @@ function createClient(run) {
     plannedDrops: 0,
     lostConnections: 0, // closed without us asking
     failedConnects: 0,
-    token: null, // only with --predict or --chat
+    token: null, // only with --predict, --chat or --ask
   };
 }
 
@@ -95,6 +97,8 @@ function open(client) {
     } else if (message.type === 'over_result') {
       run.overResults += 1;
       if (options.predict) readPoints(client);
+    } else if (message.type === 'commentary') {
+      run.commentary[message.source] += 1;
     } else if (message.type === 'chat') {
       run.chatDeliveries += 1;
     } else if (message.type === 'pong') {
@@ -176,6 +180,19 @@ async function chat(client) {
   }
 }
 
+const QUESTIONS = ['What is the score', 'Who is the top scorer', 'What happened in the last over',
+  'How many extras', 'What is the run rate', 'Who will win'];
+
+async function ask(client) {
+  await pause(Math.random() * 10_000);
+  while (client.run.active) {
+    // A different text each time, so that no understood question is reused.
+    const question = `${QUESTIONS[Math.floor(Math.random() * QUESTIONS.length)]}? ${randomUUID().slice(0, 8)}`;
+    timedFetch(client.run.questions, `/api/matches/${MATCH_ID}/ask`, { token: client.token, body: { question } });
+    await pause(10_000);
+  }
+}
+
 // Adds { status, took } to `requests` and returns the JSON answer.
 async function timedFetch(requests, path, { token, body }) {
   const start = Date.now();
@@ -212,10 +229,12 @@ async function runTest() {
     overResults: 0,
     messages: [],
     chatDeliveries: 0,
+    questions: [],
+    commentary: { ai: 0, template: 0 }, // lines received, by source
   };
   const clients = Array.from({ length: clientCount }, () => createClient(run));
   try {
-    if (options.predict || options.chat) await logEveryoneIn(clients);
+    if (options.predict || options.chat || options.ask) await logEveryoneIn(clients);
     clients.forEach(open);
     await waitUntil(() => clients.every((c) => c.connected), CONNECT_LIMIT_MS);
     console.log(`Connected ${clients.filter((c) => c.connected).length} of ${clientCount}`);
@@ -225,6 +244,7 @@ async function runTest() {
     measureClock(clients.at(-1)); // the churning clients are the first ones
     const churning = clients.slice(0, churnCount).map(churn);
     if (options.chat) clients.forEach(chat);
+    if (options.ask) clients.forEach(ask);
     const signups = signUpUsers();
     await pause(seconds * 1_000);
     await Promise.all([...churning, signups]);
@@ -243,6 +263,8 @@ async function runTest() {
       console.log(`Chat messages: ${describe(run.messages)}`);
       console.log(`Chat deliveries: ${run.chatDeliveries}`);
     }
+    if (options.ask) console.log(`Questions: ${describe(run.questions)}`);
+    console.log(`Commentary lines received: ${run.commentary.template} template, ${run.commentary.ai} AI`);
     return compare(clients, balls.filter((ball) => ball.seq <= endSeq), run.clock);
   } finally {
     run.active = false;
