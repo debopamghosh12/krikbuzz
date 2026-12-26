@@ -1,5 +1,6 @@
 // A local server that stands in for Gemini and Groq. Tests never use real ones.
 import http from 'node:http';
+import { templateLine } from '../../server/commentary/facts.js';
 
 // answer(body, provider) decides each reply: an object is sent as the model's
 // JSON answer, { status, headers } as an HTTP error, a string as a raw answer,
@@ -47,3 +48,9 @@ export function aiSettings({ gemini, groq } = {}) {
   };
 }
 
+
+// Commentary from an AI that is always right: our template with a word more.
+export function goodLines({ messages }) {
+  const { balls } = JSON.parse(messages[1].content);
+  return { lines: balls.map(({ id, ...facts }) => ({ id, text: `Well, ${templateLine(facts)}` })) };
+}

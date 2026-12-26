@@ -23,9 +23,11 @@ export async function storeBalls(pool, count) {
   return getBallsSince(pool, 'demo', before);
 }
 
-export async function startApp(pool, wsPingIntervalMs = 30_000, jwtSecret = undefined, ai = aiSettings()) {
+export async function startApp(
+  pool, wsPingIntervalMs = 30_000, jwtSecret = undefined, ai = aiSettings(), commentaryBatchMs = undefined,
+) {
   const events = new EventEmitter();
-  const server = createServer({ wsPingIntervalMs, jwtSecret, ai }, pool, events);
+  const server = createServer({ wsPingIntervalMs, jwtSecret, ai, commentaryBatchMs }, pool, events);
   const port = await server.listen(0);
   const announce = (balls) => balls.forEach((ball) => events.emit('ball', ball));
   return {
