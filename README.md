@@ -124,7 +124,25 @@ To test a server in Docker Desktop, run the load test in a container too. Docker
 
 ## Load test results
 
-Docker image limited to 0.1 CPU and 512 MB, like a small free server. Postgres and the clients ran on the same computer without a limit, so a real host will be slower. Measured on 26 December 2026:
+### Live site
+
+<https://krikbuzz-7g7p.onrender.com> on 26 December 2026, with 50 clients, 10 of them dropping and reconnecting, for 120 seconds, 3 runs:
+
+| | All 3 runs |
+|---|---|
+| Ball deliveries | 7250 of 7250 |
+| Missing, repeated, out of order | 0 |
+| Latency p50 / p99 | 39 to 40 ms / 46 to 123 ms |
+| Slowest ball | 296 ms |
+| Within 1 second | 100% |
+
+**The script marked run 3 as FAIL.** Two reconnect attempts failed in that run, and it allows none. Both clients got in on a retry and still received every ball.
+
+The contract tests pass 28 of 28 on the live site, with the admin check skipped.
+
+### Docker image
+
+The image limited to 0.1 CPU and 512 MB, like a small free server. Postgres and the clients ran on the same computer without a limit, so a real host will be slower. Measured on 26 December 2026:
 
 | 50 clients, 10 of them dropping and reconnecting | Innings 1 ends during the test | The match ends during the test | With chat and questions from every client |
 |---|---|---|---|
