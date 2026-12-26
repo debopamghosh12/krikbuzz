@@ -20,7 +20,9 @@ const OLD_RUNS_TO_KEEP = 5; // besides the current one
 // balls stored by another server while this one waits for the lock.
 // While holding the lock it also emits 'over_end', with positionOf(match), after
 // the ball that ends an over, and once on taking the lock, in case the previous
-// server stopped before anyone could react to its last over.
+// server stopped before anyone could react to its last over. 'bowled', with the
+// same position, comes after every ball in the same way. 'lock_lost' says that
+// another server may be bowling now.
 export function createSimulator({ databaseUrl, pool, events, tickMs, matchId = 'demo' }) {
   let stopped = false;
   let wakeUp = () => {}; // ends the current sleep early
@@ -74,7 +76,10 @@ export function createSimulator({ databaseUrl, pool, events, tickMs, matchId = '
     nextTickAt = performance.now() + Math.max(0, tickMs - age);
 
     match = loaded;
-    if (match.run) events.emit('over_end', positionOf(match));
+    if (match.run) {
+      events.emit('over_end', positionOf(match));
+      events.emit('bowled', positionOf(match));
+    }
     console.log(`Simulator has the lock, continuing after seq ${match.last_seq}`);
   }
 
@@ -121,6 +126,7 @@ export function createSimulator({ databaseUrl, pool, events, tickMs, matchId = '
     match = played.match;
     emit(played.ball);
     if (hasMovedOn(positionOf(match), played.ball)) events.emit('over_end', positionOf(match));
+    events.emit('bowled', positionOf(match));
     if (position === 0) deleteOldBalls(run_id);
     return played.ball;
   }
@@ -139,6 +145,7 @@ export function createSimulator({ databaseUrl, pool, events, tickMs, matchId = '
 
   // Closing the connection releases the lock and rolls back unfinished work.
   async function letGo() {
+    if (match) events.emit('lock_lost');
     const closing = client?.end().catch(() => {});
     client = null;
     match = null;

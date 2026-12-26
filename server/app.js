@@ -1,7 +1,10 @@
 // The Express app: the JSON API plus the built React client.
 import { fileURLToPath } from 'node:url';
 import express from 'express';
+import { createDetailReader } from './match-detail.js';
+import { TRUSTED_PROXIES } from './proxies.js';
 import { TooBusyError } from './queue.js';
+import { createAskRoutes } from './routes/ask.js';
 import { createAuthRoutes } from './routes/auth.js';
 import { createChatRoutes } from './routes/chat.js';
 import { createMatchRoutes } from './routes/matches.js';
@@ -12,6 +15,8 @@ const CLIENT_DIR = fileURLToPath(new URL('../client/dist', import.meta.url));
 export function createApp({ pool, jwtSecret, simulator, hub, ai }) {
   const app = express();
   app.disable('x-powered-by');
+  app.set('trust proxy', TRUSTED_PROXIES); // makes req.ip the visitor's address
+  const getDetail = createDetailReader(pool);
 
   app.get('/api/health', (req, res) => {
     res.json({ status: 'ok' });
@@ -19,9 +24,10 @@ export function createApp({ pool, jwtSecret, simulator, hub, ai }) {
 
   app.use('/api', express.json({ limit: '10kb' }));
   app.use('/api/auth', createAuthRoutes(pool, jwtSecret));
-  app.use('/api/matches', createMatchRoutes({ pool, jwtSecret, simulator }));
+  app.use('/api/matches', createMatchRoutes({ pool, jwtSecret, simulator, getDetail }));
   app.use('/api/matches', createPredictionRoutes(pool, jwtSecret));
   app.use('/api/matches', createChatRoutes({ pool, jwtSecret, hub, ai }));
+  app.use('/api/matches', createAskRoutes({ pool, jwtSecret, ai, getDetail }));
 
   // An unknown /api route must be a JSON 404, so it never reaches the client files.
   app.use('/api', (req, res) => {

@@ -1,35 +1,15 @@
-// GET /api/matches, /api/matches/:id and /api/matches/:id/balls,
-// and POST /api/matches/:id/simulate
+// GET /api/matches, /api/matches/:id, /api/matches/:id/balls and
+// /api/matches/:id/commentary, and POST /api/matches/:id/simulate
 import { Router } from 'express';
 import { requireAdmin, requireUser } from '../auth/middleware.js';
-import { findMatch, getBallsSince, listMatchIds, loadMatch } from '../db/store.js';
-import { matchView } from '../engine/views.js';
+import { getLinesSince } from '../db/commentary.js';
+import { findMatch, getBallsSince, listMatchIds } from '../db/store.js';
 import { parseSince } from '../validate.js';
 
 const MAX_EXTRA_BALLS = 6;
 
-export function createMatchRoutes({ pool, jwtSecret, simulator }) {
+export function createMatchRoutes({ pool, jwtSecret, simulator, getDetail }) {
   const router = Router();
-  const cache = new Map(); // match id -> { last_seq, detail: a promise }
-
-  // Replaying a run costs CPU, so do it once per new ball however many people
-  // ask. Caching the promise lets requests that arrive together share the work.
-  async function getDetail(matchId) {
-    const match = await findMatch(pool, matchId);
-    if (!match) return null;
-
-    let cached = cache.get(matchId);
-    if (cached?.last_seq !== match.last_seq) {
-      cached = { last_seq: match.last_seq, detail: loadMatch(pool, match).then(detailView) };
-      cache.set(matchId, cached);
-      const entry = cached;
-      entry.detail.catch(() => {
-        if (cache.get(matchId) === entry) cache.delete(matchId); // so the next request retries
-      });
-    }
-    // Old balls are deleted between balls too, so oldest_seq is never cached.
-    return { ...(await cached.detail), oldest_seq: match.oldest_seq };
-  }
 
   router.get('/', async (req, res) => {
     const ids = await listMatchIds(pool);
@@ -44,15 +24,28 @@ export function createMatchRoutes({ pool, jwtSecret, simulator }) {
   });
 
   router.get('/:id/balls', async (req, res) => {
+    const since = await readSince(req, res);
+    if (since !== null) res.json({ balls: await getBallsSince(pool, req.params.id, since) });
+  });
+
+  router.get('/:id/commentary', async (req, res) => {
+    const since = await readSince(req, res);
+    if (since !== null) res.json({ commentary: await getLinesSince(pool, req.params.id, since) });
+  });
+
+  // Returns null if it has already answered with an error.
+  async function readSince(req, res) {
     const since = parseSince(req.query.since ?? '0');
     if (since === null) {
-      return res.status(400).json({ error: 'since must be an integer of 0 or more' });
+      res.status(400).json({ error: 'since must be an integer of 0 or more' });
+      return null;
     }
     if (!(await findMatch(pool, req.params.id))) {
-      return res.status(404).json({ error: 'Unknown match' });
+      res.status(404).json({ error: 'Unknown match' });
+      return null;
     }
-    res.json({ balls: await getBallsSince(pool, req.params.id, since) });
-  });
+    return since;
+  }
 
   // Bowls extra balls now. The simulator's own loop does it, so they can never
   // collide with the regular ball.
@@ -72,19 +65,6 @@ export function createMatchRoutes({ pool, jwtSecret, simulator }) {
   });
 
   return router;
-}
-
-// SPEC B4, apart from oldest_seq.
-function detailView({ id, last_seq, run, state }) {
-  return {
-    id,
-    status: 'live',
-    // Before the very first ball, describe the run that is about to start.
-    run_id: run ? run.run_id : 1,
-    last_seq,
-    run_start_seq: run ? run.start_seq : 1,
-    ...matchView(state),
-  };
 }
 
 // SPEC B3.
