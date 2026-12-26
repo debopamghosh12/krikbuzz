@@ -1,0 +1,48 @@
+# Runs on every push: all tests on a real Postgres, the client build, and the
+# contract tests against the real server. No AI keys are needed: the tests use a
+# fake AI server, and without keys the app falls back to templates and keywords.
+name: Tests
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: krikbuzz
+          POSTGRES_PASSWORD: krikbuzz
+          POSTGRES_DB: krikbuzz
+        ports:
+          - 15432:5432 # the same port as in docker-compose.yml
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U krikbuzz"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Contract tests
+        env:
+          DATABASE_URL: postgres://krikbuzz:krikbuzz@localhost:15432/krikbuzz
+          JWT_SECRET: only-for-this-test-run-not-a-real-secret
+          CONTRACT_ADMIN_EMAIL: admin@example.com
+          CONTRACT_ADMIN_PASSWORD: only-for-this-test-run
+        run: |
+          export ADMIN_EMAIL=$CONTRACT_ADMIN_EMAIL ADMIN_PASSWORD=$CONTRACT_ADMIN_PASSWORD
+          node server/start.js &
+          timeout 60 sh -c 'until curl -sf http://localhost:3000/api/health; do sleep 1; done'
+          npm run contract -- --url http://localhost:3000
