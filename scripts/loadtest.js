@@ -8,6 +8,7 @@
 // of an over's first ball, and reads the points after it, as the page does.
 // --chat logs every client in and sends a chat message from each every 10 s.
 // --ask logs every client in and asks a question from each every 10 s.
+// --every 30 changes those 10 seconds.
 // Users made by these options stay in the database: loadtest-...@example.com.
 //
 // Every client is connected before the measured period starts, and connected
@@ -33,6 +34,7 @@ const { values: options } = parseArgs({
     predict: { type: 'boolean', default: false },
     chat: { type: 'boolean', default: false },
     ask: { type: 'boolean', default: false },
+    every: { type: 'string', default: '10' },
   },
 });
 const baseUrl = options.url.replace(/\/+$/, '');
@@ -41,6 +43,7 @@ const seconds = Number(options.seconds);
 const churnCount = Math.min(Number(options.churn), clientCount);
 const runCount = Number(options.runs);
 const signupCount = Number(options.signups);
+const everyMs = Number(options.every) * 1_000;
 if (!(clientCount > 0 && seconds > 0 && churnCount >= 0 && runCount > 0)) {
   console.error('--clients, --seconds and --runs must be above 0, and --churn 0 or more');
   process.exit(1);
@@ -170,13 +173,13 @@ async function readPoints(client) {
 }
 
 async function chat(client) {
-  await pause(Math.random() * 10_000);
+  await pause(Math.random() * everyMs);
   while (client.run.active) {
     // A different text each time, so that no moderation decision is reused.
     timedFetch(client.run.messages, `/api/matches/${MATCH_ID}/chat`, {
       token: client.token, body: { text: `What a match! ${randomUUID().slice(0, 8)}` },
     });
-    await pause(10_000);
+    await pause(everyMs);
   }
 }
 
@@ -184,12 +187,12 @@ const QUESTIONS = ['What is the score', 'Who is the top scorer', 'What happened 
   'How many extras', 'What is the run rate', 'Who will win'];
 
 async function ask(client) {
-  await pause(Math.random() * 10_000);
+  await pause(Math.random() * everyMs);
   while (client.run.active) {
     // A different text each time, so that no understood question is reused.
     const question = `${QUESTIONS[Math.floor(Math.random() * QUESTIONS.length)]}? ${randomUUID().slice(0, 8)}`;
     timedFetch(client.run.questions, `/api/matches/${MATCH_ID}/ask`, { token: client.token, body: { question } });
-    await pause(10_000);
+    await pause(everyMs);
   }
 }
 
