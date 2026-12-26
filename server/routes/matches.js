@@ -1,9 +1,9 @@
-// GET /api/matches, /api/matches/:id, /api/matches/:id/balls and
-// /api/matches/:id/commentary, and POST /api/matches/:id/simulate
+// GET /api/matches, /api/matches/:id, and its /balls, /commentary and /summaries, and POST /api/matches/:id/simulate
 import { Router } from 'express';
 import { requireAdmin, requireUser } from '../auth/middleware.js';
 import { getLinesSince } from '../db/commentary.js';
 import { findMatch, getBallsSince, listMatchIds } from '../db/store.js';
+import { getSummaries } from '../db/summaries.js';
 import { parseSince } from '../validate.js';
 
 const MAX_EXTRA_BALLS = 6;
@@ -31,6 +31,13 @@ export function createMatchRoutes({ pool, jwtSecret, simulator, getDetail }) {
   router.get('/:id/commentary', async (req, res) => {
     const since = await readSince(req, res);
     if (since !== null) res.json({ commentary: await getLinesSince(pool, req.params.id, since) });
+  });
+
+  router.get('/:id/summaries', async (req, res) => {
+    if (!(await findMatch(pool, req.params.id))) {
+      return res.status(404).json({ error: 'Unknown match' });
+    }
+    res.json({ summaries: await getSummaries(pool, req.params.id) });
   });
 
   // Returns null if it has already answered with an error.

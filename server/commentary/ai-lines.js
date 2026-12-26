@@ -21,7 +21,8 @@ Rules for every line:
 
 Answer with JSON: "lines", one item for each ball, with its "id" and the "text".`;
 
-const SCHEMA = {
+// Also used for innings summaries: a line of text for each id.
+export const LINES_SCHEMA = {
   type: 'object',
   properties: {
     lines: {
@@ -38,7 +39,7 @@ const SCHEMA = {
   additionalProperties: false,
 };
 
-function checkShape(answer) {
+export function checkLines(answer) {
   const lines = answer?.lines;
   const isLine = (line) => Number.isInteger(line?.id) && typeof line.text === 'string';
   return Array.isArray(lines) && lines.every(isLine) ? lines : null;
@@ -50,8 +51,8 @@ export async function askForLines(ai, balls, players) {
   const lines = await ai.ask('commentary', {
     system: SYSTEM,
     input: { balls: balls.map(({ facts }, id) => ({ id, ...facts })) },
-    schema: SCHEMA,
-    check: checkShape,
+    schema: LINES_SCHEMA,
+    check: checkLines,
     timeoutMs: TIMEOUT_MS,
   });
   return lines && balls.flatMap((ball, id) => {

@@ -47,14 +47,19 @@ export async function saveLines(db, matchId, lines) {
   return bySeq(rows);
 }
 
-// Keeps checked AI lines { seq, hash, text } for later runs, and puts them in
-// place of the template lines. Returns the lines that changed.
-export async function saveAiLines(db, matchId, lines) {
+// Keeps checked AI lines { hash, text } for later runs.
+export async function cacheLines(db, lines) {
   await db.query(
     `INSERT INTO commentary_cache (hash, text) SELECT * FROM unnest($1::text[], $2::text[])
      ON CONFLICT DO NOTHING`,
     [lines.map((l) => l.hash), lines.map((l) => l.text)],
   );
+}
+
+// Keeps checked AI lines { seq, hash, text } for later runs, and puts them in
+// place of the template lines. Returns the lines that changed.
+export async function saveAiLines(db, matchId, lines) {
+  await cacheLines(db, lines);
   const { rows } = await db.query(
     `UPDATE commentary c SET text = new.text, source = 'ai'
      FROM unnest($2::int[], $3::text[]) AS new (seq, text)

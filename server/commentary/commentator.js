@@ -22,7 +22,7 @@ const BATCH_SIZE = 16;
 // this many are there, or until the oldest has waited for three batches (2 min).
 const MIN_BATCH = 8;
 const MAX_WAIT_BATCHES = 3;
-const MAX_ATTEMPTS = 3; // rejected lines for the same facts, then the template stays
+export const MAX_ATTEMPTS = 3; // rejected lines for the same facts, then the template stays
 const MAX_QUEUE = 64;
 // A pass looks for all balls without a line, not only the newest, so it also
 // repairs what a crash left behind. A few at a time, to keep each pass short.

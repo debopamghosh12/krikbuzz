@@ -7,6 +7,7 @@ import { createBallFirst } from './ball-first.js';
 import { createCommentator } from './commentary/commentator.js';
 import { createHub } from './hub.js';
 import { createScorer } from './predictions/scorer.js';
+import { createSummarizer } from './summary/summarizer.js';
 import { attachWebSocket } from './ws.js';
 
 // events: the emitter on which the simulator announces each stored ball and
@@ -19,6 +20,7 @@ export function createServer(config, pool, events = new EventEmitter(), simulato
   const commentator = createCommentator({
     pool, events, hub, ai, batchEveryMs: config.commentaryBatchMs,
   });
+  const summarizer = createSummarizer({ pool, events, hub, ai });
   const ballFirst = createBallFirst(events);
   const app = createApp({ pool, jwtSecret: config.jwtSecret, simulator, hub, ai, ballFirst });
   const httpServer = http.createServer(app);
@@ -30,6 +32,7 @@ export function createServer(config, pool, events = new EventEmitter(), simulato
     await hub.start();
     scorer.start();
     commentator.start();
+    summarizer.start();
     await new Promise((resolve, reject) => {
       httpServer.once('error', reject);
       httpServer.listen(port, () => {
@@ -44,6 +47,7 @@ export function createServer(config, pool, events = new EventEmitter(), simulato
     const closed = new Promise((resolve) => httpServer.close(resolve));
     await scorer.stop(); // first, so its last result still reaches the clients
     await commentator.stop();
+    await summarizer.stop();
     await closeWebSockets();
     hub.stop();
     httpServer.closeAllConnections();

@@ -26,7 +26,7 @@ const KINDS = {
 
 // facts: from factsOf. players: the names of both teams.
 export function isLineValid(line, facts, players) {
-  const text = line.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s*[–—]\s*/g, ', ').trim();
+  const text = plainText(line);
   if (text === '' || line.length > MAX_LENGTH || /[^ -~]/.test(text)) return false;
 
   const marked = markNames(text, facts, players);
@@ -41,6 +41,9 @@ export function isLineValid(line, facts, players) {
     && rolesFit(words);
 }
 
+export const plainText = (line) =>
+  line.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s*[–—]\s*/g, ', ').trim();
+
 // ---- Names ----
 
 // Replaces the players of this ball by §bowler, §batter, §out and §fielder, so
@@ -54,13 +57,18 @@ function markNames(text, { bowler, batter, wicket }, players) {
   for (const [name, role] of roles) marked = marked.replaceAll(name, role);
   for (const [name, role] of roles) marked = replaceWord(marked, surname(name), role);
 
-  for (const name of players) if (replaceWord(marked, surname(name), '') !== marked) return null;
-  const capitals = marked.match(/(?<!§)\b[A-Za-z']*[A-Z][A-Za-z']*/g) ?? [];
-  return capitals.every((word) => CAPITAL_WORDS.has(word.toLowerCase())) ? marked : null;
+  return hasOtherNames(marked, players) ? null : marked;
 }
 
-const surname = (name) => name.split(' ').at(-1);
-const replaceWord = (text, word, by) => text.replace(new RegExp(`(?<![\\w§])${word}(?!\\w)`, 'gi'), by);
+// Is there a name left in a text whose allowed names were replaced by §...?
+export function hasOtherNames(marked, players) {
+  if (players.some((name) => replaceWord(marked, surname(name), '') !== marked)) return true;
+  const capitals = marked.match(/(?<!§)\b[A-Za-z']*[A-Z][A-Za-z']*/g) ?? [];
+  return !capitals.every((word) => CAPITAL_WORDS.has(word.toLowerCase()));
+}
+
+export const surname = (name) => name.split(' ').at(-1);
+export const replaceWord = (text, word, by) => text.replace(new RegExp(`(?<![\\w§])${word}(?!\\w)`, 'gi'), by);
 
 // ---- Numbers ----
 
