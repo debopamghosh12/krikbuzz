@@ -32,6 +32,10 @@ On the client, `client/src/liveConnection.js` remembers the seq of the last good
 
 ## The page
 
+- `App.jsx` shows the page that belongs to the address. `router.jsx` does this with the browser's History API: links change the address without loading the site again, and back and forward work. `pages.js` lists the addresses, and `server/client-files.js` sends the same HTML file for all of them.
+- The code of the match page (`MatchPage.jsx`) is a file of its own. The home page loads it in advance when it has nothing else to do. The build names such files in the HTML, so the service worker saves them for offline use.
+- The home page gets everything from `GET /api/home` (`server/home.js`), then follows the live match with the same connection code as the match page. Leaving a page closes its WebSocket.
+- Match reports (`server/reports/`) are written by code. `facts.js` takes the facts from the scorecard and the balls, and `report.js` picks sentences by the kind of match.
 - The page wears the colours of the team that is batting, and at the end of the winner. `teams.js` holds each team's colours and badge as CSS variables, and a test checks that every text on them has a contrast of at least 4.5:1. Everything else is neutral.
 - The scoreboard has rows with fixed heights, so nothing moves when a ball arrives. When it scrolls away, a slim bar with the score lies over the top of the page.
 - On phones and tablets, tabs are at the bottom and the full scoreboard belongs to Live. The other sections lie over it, below the slim bar, and scroll by themselves, so every tab stays where it was. From 1024 px, the live feed stays on the left and the other sections open beside it. From 1280 px, the charts stand in between.

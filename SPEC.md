@@ -371,7 +371,7 @@ A message is `{ "id": 12, "user_id": 7, "name": "Asha", "text": "What a shot!", 
 
 ## B17. Offline
 
-- The service worker saves only `/`, its assets and icons, `GET /api/matches`, `GET /api/matches/:id` and `GET /api/matches/:id/history`. It uses them only when the server cannot be reached or answers with a 5xx.
+- The service worker saves only the page, its assets and icons, `GET /api/home`, `GET /api/matches`, `GET /api/matches/:id` and `GET /api/matches/:id/history`. The saved page opens at every address. It uses them only when the server cannot be reached or answers with a 5xx.
 - A saved API answer has the extra response header `x-saved-at`, an ISO time. The server never sends it.
 
 ## B18. Teams and fixtures
@@ -412,3 +412,35 @@ A message is `{ "id": 12, "user_id": 7, "name": "Asha", "text": "What a shot!", 
 
 - `400`: `runId` is not an integer of 1 or more. `404`: the run is not in the list, because it is unknown, not finished or deleted.
 - Both answers are kept in memory: the list until a new run starts, a scorecard until its run leaves the list.
+
+## B20. Pages and home
+
+| Path | Page |
+|---|---|
+| `/` | Home: the live match, recent results, coming matches and match reports |
+| `/match/demo` | The live match |
+| `/match/demo/history/:runId` | The scorecard of a finished match |
+| anything else | "Page not found", with status 404 |
+
+All pages are the same HTML file. A request that does not accept `text/html` gets the JSON 404 for a path without a file.
+
+`GET /api/home` returns what the home page shows:
+
+```json
+{
+  "live": { "id": "demo", "run_id": 42, "...": "every field of B4", "balls": [] },
+  "recent": [],
+  "upcoming": [
+    { "teams": ["Lucknow Lynx", "Kolkata Comets"], "estimated_start": "2026-12-26T16:20:00.000Z" }
+  ],
+  "reports": [
+    { "run_id": 41, "headline": "Jaipur Jackals defend 172", "text": "...", "finished_at": "2026-12-26T16:09:00.000Z" }
+  ]
+}
+```
+
+- `live` is the match detail of B4, plus `balls`: the last 6 balls (B2), oldest first. A page follows it with `/ws?since=<live.last_seq>`.
+- `recent` is the history of B19. `reports` has one report for each of its matches, in the same order.
+- `upcoming` has the next 3 matches: only the teams, in batting order, and an estimate that assumes 230 balls for a match. With `TEAM_VARIETY=off` the teams are those in `matches.teams`.
+- Reports are written by code from the scorecard and the balls, never by AI. The kind of match picks the sentences: tie, close chase, close defence, collapse, big win, chase or defence. The same match always gives the same report.
+- `live` is kept in memory until the next ball, and the rest until a new run starts.

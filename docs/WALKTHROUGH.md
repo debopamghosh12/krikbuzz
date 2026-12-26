@@ -83,4 +83,4 @@ The local word list runs first and cannot be talked to. The message is sent to t
 Each ball is turned into JSON once for all fans. Assets are compressed when building, not when asked for. Passwords are hashed one at a time. And `server/ball-first.js` lets API requests wait from 150 ms before a ball until it has been sent.
 
 **What does the app do offline?**
-The service worker (`client/public/sw.js`) keeps one copy of the page and the match, and uses it only when the server cannot be reached. It never saves login, chat or predictions.
+The service worker (`client/public/sw.js`) keeps one copy of the page, the home data and the match, and uses it only when the server cannot be reached. It never saves login, chat or predictions.

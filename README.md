@@ -4,17 +4,19 @@ A real-time cricket match centre: a demo match that never stops, with six fictio
 
 **Live:** <https://krikbuzz-7g7p.onrender.com>
 
-<img src="docs/screenshots/phone-light-six.png" width="200" alt="Phone, light theme: a six on the scoreboard"> <img src="docs/screenshots/phone-light-predict.png" width="200" alt="Phone: predicting the next over"> <img src="docs/screenshots/phone-dark-scorecard.png" width="200" alt="Phone, dark theme: the run charts above the scorecard"> <img src="docs/screenshots/phone-voice.png" width="200" alt="Phone: a spoken question and its answer">
+<img src="docs/screenshots/phone-light-home.png" width="200" alt="Phone, light theme: the home page with the live match and recent results"> <img src="docs/screenshots/phone-light-six.png" width="200" alt="Phone, light theme: a six on the scoreboard"> <img src="docs/screenshots/phone-light-predict.png" width="200" alt="Phone: predicting the next over"> <img src="docs/screenshots/phone-dark-scorecard.png" width="200" alt="Phone, dark theme: the run charts above the scorecard"> <img src="docs/screenshots/phone-voice.png" width="200" alt="Phone: a spoken question and its answer">
+
+<img src="docs/screenshots/desktop-dark-home.png" width="820" alt="Desktop, dark theme: the home page with results, coming matches and match reports">
 
 <img src="docs/screenshots/desktop-light-predict.png" width="820" alt="Desktop: the live feed, the run charts and predictions">
 
 ## Try it in 5 minutes
 
-1. Open the page. A ball is bowled every 2.5 seconds, each with a line of commentary.
+1. Open the site: the live match, recent results, coming matches and match reports. Select the live match. A ball is bowled every 2.5 seconds, each with a line of commentary.
 2. Turn off the network for 20 seconds, then on again. The missed balls appear, in order.
 3. Sign up, open **Predict** and pick a bucket for the next over. The points come when that over ends.
 4. In **Ask**, press *Speak* or type "who is the top scorer?". Then try "who will win?", which it refuses.
-5. Install the page as an app, go offline and open it again: the last scorecard is still there.
+5. Install the site as an app, go offline and open it again: the last scores are still there.
 
 ## What is built
 
@@ -30,6 +32,7 @@ A real-time cricket match centre: a demo match that never stops, with six fictio
 | **G2** | Innings summary with 3 highlights | `server/summary/` |
 | **Bonus** | Voice "Ask the match" in English or Hindi | `client/src/voice.js`, `server/ask/hindi.js` |
 | **Bonus** | Installable app with the last scorecard offline | `client/public/sw.js` |
+| **Extra** | Home page with results, coming matches and match reports, which are written by code and not by AI | `client/src/HomePage.jsx`, `server/home.js`, `server/reports/` |
 | **Extra** | The last 5 finished matches with their full scorecards | `server/match-history.js`, `client/src/RecentMatches.jsx` |
 
 Not built: G1 (two instances with Redis) and push notifications. Two instances can run together during a deploy, see [the walkthrough](docs/WALKTHROUGH.md).
