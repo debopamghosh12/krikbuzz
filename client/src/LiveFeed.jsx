@@ -37,8 +37,9 @@ function useTeamsByRun({ run_id: runId, teams }) {
 }
 
 // A new ball pushes the older ones down. They start where they were and slide
-// to their new place, and the new one comes out from under the heading. If the fan has scrolled past the new ball, the browser
-// keeps what they are reading where it is, so then nothing may move.
+// to their new place, and the new one comes out from under the heading. If the
+// fan has scrolled past the new ball, the browser keeps what they are reading
+// where it is, so then nothing may move.
 function useSlideIn(feed, newestSeq) {
   const lastSeq = useRef(newestSeq);
   useLayoutEffect(() => {

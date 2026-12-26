@@ -1033,6 +1033,12 @@ h1 {
   visibility: hidden;
 }
 
+/* The browser need not lay out what is in a closed section, and still remembers
+   how far it was scrolled. Not for Live, which gives the page its height. */
+.closed:not(.live) {
+  content-visibility: hidden;
+}
+
 /* Phones and tablets: a section lies over the Live page, between the slim bar
    and the tabs, or the keyboard. */
 @media (max-width: 63.99rem) {
@@ -1114,6 +1120,16 @@ h1 {
 .feed,
 .over ol {
   overflow: clip; /* hides rows that are still sliding to their place */
+}
+
+/* The browser skips the layout of older overs until they come near the screen,
+   and keeps the height it has seen. That is most of the work of opening the page. */
+.over {
+  contain-intrinsic-height: auto 27rem;
+}
+
+.over:nth-of-type(n + 4) {
+  content-visibility: auto;
 }
 
 .over + .over {
