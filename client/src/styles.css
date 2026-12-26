@@ -283,6 +283,18 @@ h1 {
   max-width: calc(100% - 14.5rem);
 }
 
+/* On a phone, "Offline, last updated at ..." gets a line of its own, because
+   the names of both teams do not fit beside it. */
+@media (max-width: 39.99rem) {
+  .board.offline .board-inner {
+    padding-top: 2.25rem;
+  }
+
+  .board.offline .teams {
+    max-width: none;
+  }
+}
+
 .score {
   grid-area: score;
   display: flex;
