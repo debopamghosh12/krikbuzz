@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { callApi } from './api.js';
 import { mergeMessages } from './chatState.js';
+import LoginPrompt from './LoginPrompt.jsx';
 
 const MAX_LENGTH = 300;
 
-export default function Chat({ matchId, session, isLive, subscribe }) {
+export default function Chat({ matchId, session, isLive, isVisible, subscribe, onLogin }) {
   const { user, callAsUser } = session;
   const [messages, setMessages] = useState(null); // null while loading
   const [loadFailed, setLoadFailed] = useState(false);
@@ -33,7 +34,7 @@ export default function Chat({ matchId, session, isLive, subscribe }) {
   }
 
   return (
-    <section className="card">
+    <>
       <h2 id="chat-title">Fan chat</h2>
       {loadFailed && (
         <p className="error">
@@ -41,22 +42,24 @@ export default function Chat({ matchId, session, isLive, subscribe }) {
           <button type="button" onClick={() => setAttempt(attempt + 1)}>Try again</button>
         </p>
       )}
-      {!messages && !loadFailed && <p>Loading…</p>}
-      {messages?.length === 0 && <p>No messages yet. Say hello!</p>}
-      {messages?.length > 0 && <MessageList messages={messages} userId={user?.id} />}
-      {user ? <MessageForm send={send} /> : <p>Log in or sign up above to join in.</p>}
-    </section>
+      <MessageList messages={messages} loadFailed={loadFailed} userId={user?.id} isVisible={isVisible} />
+      {user
+        ? <MessageForm send={send} />
+        : <LoginPrompt onLogin={onLogin}>Log in to join the chat.</LoginPrompt>}
+    </>
   );
 }
 
-function MessageList({ messages, userId }) {
+// messages is null while loading.
+function MessageList({ messages, loadFailed, userId, isVisible }) {
   const list = useRef(null);
   const atBottom = useRef(true);
 
-  // Follow new messages, unless someone has scrolled up to read.
+  // Follow new messages, unless someone has scrolled up to read. A hidden list
+  // cannot scroll, so also do it when the section is opened.
   useEffect(() => {
-    if (atBottom.current) list.current.scrollTop = list.current.scrollHeight;
-  }, [messages]);
+    if (isVisible && atBottom.current) list.current.scrollTop = list.current.scrollHeight;
+  }, [messages, isVisible]);
 
   return (
     // Not announced by screen readers: a busy chat would talk over everything.
@@ -69,9 +72,11 @@ function MessageList({ messages, userId }) {
         atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
       }}
     >
-      {messages.map(({ id, user_id, name, text }) => (
-        <li key={id} data-id={id}>
-          <strong>{name}{user_id === userId && ' (you)'}</strong> {text}
+      {!messages && !loadFailed && <li className="empty">Loading…</li>}
+      {messages?.length === 0 && <li className="empty">No messages yet. Say hello!</li>}
+      {messages?.map(({ id, user_id, name, text }) => (
+        <li key={id} data-id={id} className={user_id === userId ? 'mine' : undefined}>
+          <strong>{name}{user_id === userId && ' (you)'}</strong> <span>{text}</span>
         </li>
       ))}
     </ol>
@@ -115,12 +120,13 @@ function MessageForm({ send }) {
         maxLength={MAX_LENGTH}
         autoComplete="off"
         value={text}
+        readOnly={busy} // so that nothing typed meanwhile is lost
         onChange={(event) => setText(event.target.value)}
       />
       <button type="submit" disabled={busy || waiting > 0 || text.trim() === ''}>
         {busy ? 'Sending…' : 'Send'}
       </button>
-      {problem && <p className="error" role="alert">{problem}</p>}
+      <p className="error" role="alert">{problem}</p>
       <p className="note">Messages are checked by an AI service before they appear.</p>
     </form>
   );

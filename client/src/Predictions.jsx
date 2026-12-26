@@ -1,14 +1,17 @@
 import { useEffect, useState } from 'react';
+import LoginPrompt from './LoginPrompt.jsx';
+import { count } from './matchState.js';
 import { mergePredictions, overStatus, predictionStatus } from './predictionState.js';
 
 const BUCKETS = ['0-5', '6-10', '11+'];
 
 // Give it key={user?.id}, so that it starts empty for another user.
-export default function Predictions({ match, balls, session, online, overResult }) {
+export default function Predictions({ match, balls, session, online, overResult, onLogin }) {
   const { user, callAsUser } = session;
-  const [all, setAll] = useState([]);
+  const [all, setAll] = useState(null); // null while loading
+  const [loadFailed, setLoadFailed] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState(null); // { over, text }
   const url = `/api/matches/${match.id}/predictions`;
   const runId = match.run_id;
   const userId = user?.id;
@@ -21,9 +24,11 @@ export default function Predictions({ match, balls, session, online, overResult 
     const timer = setTimeout(async () => {
       try {
         const { predictions } = await callAsUser(`${url}/me`);
-        if (active) setAll((known) => mergePredictions(known, predictions));
+        if (!active) return;
+        setAll((known) => mergePredictions(known ?? [], predictions));
+        setLoadFailed(false);
       } catch {
-        // The next over asks again.
+        if (active) setLoadFailed(true);
       }
     }, overResult ? Math.random() * 1_000 : 0);
     return () => {
@@ -32,71 +37,86 @@ export default function Predictions({ match, balls, session, online, overResult 
     };
   }, [userId, online, runId, overResult, url, callAsUser]);
 
-  const status = overStatus(match, balls.at(-1));
-  const { finished, current, next } = status;
-  const mine = all.filter((p) => p.run_id === runId);
-  const saved = next && mine.find((p) => p.innings === next.innings && p.over === next.over);
+  const now = overStatus(match, balls.at(-1));
+  const { finished, current, next } = now;
+  const mine = (all ?? []).filter((p) => p.run_id === runId);
+  const pickFor = (over) => over && mine.find((p) => p.innings === over.innings && p.over === over.over);
+  const saved = pickFor(next);
+  const nextKey = next && `${next.innings}-${next.over}`;
 
   async function predict(bucket) {
     setBusy(true);
-    setMessage('');
+    setMessage(null);
     try {
       const { prediction } = await callAsUser(url, { body: { ...next, bucket } });
-      setAll((known) => mergePredictions(known, [prediction]));
-      setMessage(`Saved: ${bucket} runs in over ${prediction.over}.`);
+      setAll((known) => mergePredictions(known ?? [], [prediction]));
     } catch (err) {
-      setMessage(err.message);
+      setMessage({ over: nextKey, text: err.message });
     }
     setBusy(false);
   }
 
   return (
-    <section className="card">
-      <h2>{next ? `Predict over ${next.over}` : 'Predictions'}</h2>
+    <section className="predictions">
+      <h2 id="predict-title">{next ? `Predict over ${next.over}` : 'Predictions'}</h2>
       {finished && <p>The match is over. Predictions open again when the next one starts.</p>}
-      {current && (
+      {!finished && !next && <p>This is the last over, so there is nothing left to predict.</p>}
+      {next && (
         <p>
-          Innings {current.innings}: over {current.over}{' '}
-          {current.ended ? 'has just ended.' : 'is being bowled now.'}
-          {next && next.innings !== current.innings && ` Over ${next.over} is in innings ${next.innings}.`}
-          {!next && ' It is the last one.'}
+          <span className="tag open">Open</span>{' '}
+          {next.innings !== (current?.innings ?? 1) && `Innings ${next.innings}. `}
+          How many runs will it make? It locks at its first ball.
+        </p>
+      )}
+      {next && !user && (
+        <LoginPrompt onLogin={onLogin}>Log in to predict: 10 points for the right range, 3 for the one next to it.</LoginPrompt>
+      )}
+      {next && user && (
+        <div className="buckets" role="group" aria-labelledby="predict-title">
+          {BUCKETS.map((bucket) => (
+            <button
+              key={bucket}
+              type="button"
+              aria-pressed={saved?.bucket === bucket}
+              disabled={busy || Boolean(saved)}
+              onClick={() => predict(bucket)}
+            >
+              <b>{bucket}</b> runs
+            </button>
+          ))}
+        </div>
+      )}
+      {/* Both belong to one over, so they go away when the next over opens. */}
+      <p className="predict-message" role="status">
+        {saved && `Saved: ${saved.bucket} runs in over ${saved.over}.`}
+        {!saved && message?.over === nextKey && <span className="error">{message.text}</span>}
+      </p>
+
+      {current && !finished && (
+        <p className="current-over">
+          <span className="tag">Locked</span>{' '}
+          Over {current.over} {current.ended ? 'has just ended' : 'is being bowled'}.{' '}
+          {user && (pickFor(current) ? `Your pick: ${pickFor(current).bucket} runs.` : 'You made no pick.')}
         </p>
       )}
 
-      {!user && <p>Log in or sign up above to predict.</p>}
-      {user && next && (
-        <>
-          <p id="predict-question">How many runs will it make?</p>
-          <div className="buckets" role="group" aria-labelledby="predict-question">
-            {BUCKETS.map((bucket) => (
-              <button
-                key={bucket}
-                type="button"
-                aria-pressed={saved?.bucket === bucket}
-                disabled={busy || Boolean(saved)}
-                onClick={() => predict(bucket)}
-              >
-                {bucket}
-              </button>
-            ))}
-          </div>
-        </>
-      )}
-      <p role="status">{message}</p>
-
       {user && (
         <>
-          <h3>Your predictions this match</h3>
-          {mine.length === 0 && <p>None yet. The right bucket gives 10 points, the one next to it 3.</p>}
-          <ul className="predictions">
-            {mine.map((p) => (
-              <li key={p.id} data-over={`${p.innings}-${p.over}`}>
-                <span>Innings {p.innings}, over {p.over}: {p.bucket}</span>
-                <span className={`prediction-${predictionStatus(p, status)}`}>
-                  {statusText(p, predictionStatus(p, status))}
-                </span>
-              </li>
-            ))}
+          <h3>Your picks this match</h3>
+          {loadFailed && <p className="error">Can't load your picks. The next over tries again.</p>}
+          {!all && !loadFailed && <p className="empty">Loading…</p>}
+          {all && mine.length === 0 && <p className="empty">None yet. The right range gives 10 points, the one next to it 3.</p>}
+          <ul className="picks">
+            {mine.map((p) => {
+              const state = predictionStatus(p, now);
+              return (
+                <li key={p.id} data-over={`${p.innings}-${p.over}`} className={state}>
+                  <span>Innings {p.innings}, over {p.over}</span>
+                  <span>{p.bucket}</span>
+                  <span className="outcome">{outcomeText(p, state)}</span>
+                </li>
+              );
+            })}
           </ul>
         </>
       )}
@@ -104,15 +124,15 @@ export default function Predictions({ match, balls, session, online, overResult 
   );
 }
 
-function statusText({ runs, points }, status) {
-  switch (status) {
+function outcomeText({ runs, points }, state) {
+  switch (state) {
     case 'saved':
       return 'Saved';
     case 'locked':
       return 'Locked';
     case 'void':
-      return 'Void, not bowled';
+      return 'Not bowled, no points';
     default:
-      return `${runs} runs, +${points} points`;
+      return `${count(runs, 'run')}, +${points} points`;
   }
 }

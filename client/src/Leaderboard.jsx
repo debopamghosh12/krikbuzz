@@ -47,9 +47,9 @@ export default function Leaderboard({ match, userId, online, overResult }) {
 
   const shown = rows?.filter((row, i) => i < ROWS_SHOWN || row.user_id === userId) ?? [];
   return (
-    <section className="card">
+    <section>
       <h2 id="leaderboard-title">Leaderboard</h2>
-      <div className="buckets" role="group" aria-label="Show points from">
+      <div className="switch" role="group" aria-label="Show points from">
         <button type="button" aria-pressed={scope === 'current'} onClick={() => choose('current')}>
           This match
         </button>
@@ -58,8 +58,8 @@ export default function Leaderboard({ match, userId, online, overResult }) {
         </button>
       </div>
       {failed && <p className="error">Can't load the leaderboard. The next over tries again.</p>}
-      {!rows && !failed && <p>Loading…</p>}
-      {rows?.length === 0 && <p>No points yet. Points come when a predicted over ends.</p>}
+      {!rows && !failed && <p className="empty">Loading…</p>}
+      {rows?.length === 0 && <p className="empty">No points yet. Points come when a predicted over ends.</p>}
       {shown.length > 0 && (
         <table aria-labelledby="leaderboard-title">
           <thead>

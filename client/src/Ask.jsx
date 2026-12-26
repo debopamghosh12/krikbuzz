@@ -24,7 +24,7 @@ export default function Ask({ matchId, session }) {
   }
 
   return (
-    <section className="card">
+    <>
       <h2>Ask the match</h2>
       <form
         className="message-form"
@@ -48,8 +48,9 @@ export default function Ask({ matchId, session }) {
           <button key={example} type="button" disabled={busy} onClick={() => ask(example)}>{example}</button>
         ))}
       </div>
-      <div role="status">
+      <div className="reply" role="status">
         {busy && <p>Looking it up…</p>}
+        {!busy && !reply && <p className="empty">Ask about the score, a player, an over or the chase.</p>}
         {!busy && reply && (
           <>
             <p className="note">{reply.question}</p>
@@ -60,6 +61,6 @@ export default function Ask({ matchId, session }) {
         )}
       </div>
       <p className="note">An AI service reads your question. The answer comes from the scorecard.</p>
-    </section>
+    </>
   );
 }
