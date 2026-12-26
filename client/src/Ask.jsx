@@ -63,22 +63,22 @@ export default function Ask({ matchId, session }) {
         onPartial={setQuestion}
         onText={(text) => ask(text.slice(0, MAX_LENGTH), { aloud: true })}
       />
-      <div className="examples">
-        {EXAMPLES.map((example) => (
-          <button key={example} type="button" disabled={busy} onClick={() => ask(example)}>{example}</button>
-        ))}
-      </div>
       <div className="reply" role="status">
         {busy && <p>Looking it up…</p>}
         {!busy && !reply && <p className="empty">Ask about the score, a player, an over or the chase.</p>}
         {!busy && reply && (
           <>
-            <p className="note">{reply.question}</p>
+            <p className="asked">{reply.question}</p>
             {reply.problem
               ? <p className="error">{reply.problem}</p>
               : <p className={reply.source === 'refused' ? 'refused' : 'answer'}>{reply.answer}</p>}
           </>
         )}
+      </div>
+      <div className="examples">
+        {EXAMPLES.map((example) => (
+          <button key={example} type="button" disabled={busy} onClick={() => ask(example)}>{example}</button>
+        ))}
       </div>
       <p className="note">An AI service reads your question. The answer comes from the scorecard, in English.
         {voice.canListen && ' When you press Speak, your browser may send the sound to its own speech service.'}
