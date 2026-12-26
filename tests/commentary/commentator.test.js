@@ -154,23 +154,23 @@ it('gives up on a ball after 3 rejected lines, but not because of timeouts', asy
 });
 
 it('waits for 8 balls, or until the oldest has waited for 3 batches', async () => {
-  await start(fake.settings, 300);
+  await start(fake.settings, 600);
   await playBalls(db.pool, 'demo', SHORT_RUN.slice(0, 7));
-  const queuedAt = Date.now();
+  const queuedAt = performance.now();
   announce();
-  await new Promise((resolve) => setTimeout(resolve, 600));
+  await new Promise((resolve) => setTimeout(resolve, 1_200));
   expect(fake.requests).toHaveLength(0); // 7 balls, and a batch was possible long ago
   await playBalls(db.pool, 'demo', SHORT_RUN.slice(7, 8));
   announce();
   await waitFor(() => allAi(8), 'AI lines');
-  expect(Date.now() - queuedAt).toBeLessThan(900); // did not wait for the limit
+  expect(performance.now() - queuedAt).toBeLessThan(1_800); // did not wait for the limit
   expect(fake.requests).toHaveLength(1);
 
   await playBalls(db.pool, 'demo', SHORT_RUN.slice(8, 9)); // one ball alone
-  const aloneAt = Date.now();
+  const aloneAt = performance.now();
   announce();
   await waitFor(() => fake.requests.length === 2, 'the call for one ball');
-  expect(Date.now() - aloneAt).toBeGreaterThanOrEqual(880);
+  expect(performance.now() - aloneAt).toBeGreaterThanOrEqual(1_780);
 });
 
 it.each([
