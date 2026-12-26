@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import {
-  mergePredictions, overStatus, predictionStatus,
+  ballsBeforeLock, mergePredictions, overStatus, predictionStatus,
 } from '../../client/src/predictionState.js';
 
 const match = { result: null, target: null };
@@ -47,4 +47,15 @@ it('a list that was on its way does not remove a newer prediction', () => {
   const p = (id, over, state) => ({ id, run_id: 1, innings: 1, over, status: state });
   expect(mergePredictions([p(1, 5, 'pending'), p(2, 6, 'pending')], [p(1, 5, 'scored')]))
     .toEqual([p(2, 6, 'pending'), p(1, 5, 'scored')]);
+});
+
+it.each([
+  ['before the first ball', undefined, 0],
+  ['after two legal balls', ball(1, 5, '4.2'), 4],
+  ['a wide does not count', ball(1, 5, '4.0', { is_legal: false }), 6],
+  ['one ball to go', ball(1, 5, '4.5'), 1],
+  ['between overs', ball(1, 5, '5.0'), 0],
+  ['all out mid-over', ball(1, 9, '8.2', { score: { wickets: 10 } }), 0],
+])('balls before the next over locks: %s', (_name, lastBall, left) => {
+  expect(ballsBeforeLock(status(lastBall), lastBall)).toBe(left);
 });

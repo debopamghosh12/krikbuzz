@@ -1044,6 +1044,7 @@ h1 {
 }
 
 .over-number {
+  flex: none;
   padding: 0 0.75rem;
   color: var(--on);
   text-transform: uppercase;
@@ -1223,18 +1224,32 @@ abbr {
 
 /* Predict */
 
-.tag {
-  padding: 0 0.375rem;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  border: 1px solid var(--soft);
-  border-radius: 0.25rem;
+.predictions h2,
+.ask h2 {
+  font: 900 2rem/1.1 var(--display);
 }
 
-.tag.open {
-  color: var(--on);
-  background: var(--flood);
-  border-color: var(--link);
+.countdown {
+  display: flex;
+  gap: 0.625rem;
+  align-items: center;
+  margin-top: 0.5rem;
+}
+
+.pips {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.pips i {
+  width: 0.75rem;
+  height: 0.75rem;
+  border: 2px solid var(--link);
+  border-radius: 50%;
+}
+
+.pips .left {
+  background: var(--link);
 }
 
 .buckets,
@@ -1247,19 +1262,27 @@ abbr {
 }
 
 .buckets button {
-  min-height: 4.5rem;
+  min-height: 7.5rem;
   padding: 0.5rem 0;
-  font-weight: 400;
-  background: var(--page);
+  font-weight: 600;
+  background: var(--tint);
+  border-width: 2px;
+  border-radius: 0.75rem;
+  transition: transform 0.15s ease-out;
+}
+
+.buckets button:active {
+  transform: scale(0.96);
 }
 
 .buckets b {
   display: block;
-  font: 900 2rem/1 var(--display);
+  font: 900 3.25rem/1 var(--display);
 }
 
 .buckets button:disabled {
   color: var(--soft);
+  background: transparent;
   border-color: var(--line);
 }
 
@@ -1270,6 +1293,17 @@ abbr {
   border-color: var(--link);
 }
 
+.buckets button[aria-pressed='true'] {
+  box-shadow: inset 0 -0.375rem var(--accent);
+  animation: pop 0.35s cubic-bezier(0.2, 1.8, 0.4, 1);
+}
+
+@keyframes pop {
+  from {
+    transform: scale(0.9);
+  }
+}
+
 .predict-message {
   min-height: 1.5rem;
   margin-top: 0.5rem;
@@ -1277,14 +1311,88 @@ abbr {
 }
 
 .current-over {
-  margin-top: 0.25rem;
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  margin-top: 0.75rem;
+  font-size: 0.9375rem;
+  background: var(--tint);
+}
+
+.current-over .over-number {
+  font: 900 1.25rem/2.5rem var(--display);
+}
+
+/* +10 fills the box with the team's colour, +3 with a frame, 0 stays quiet. */
+.pick-result {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  min-height: 5.5rem;
+  margin-top: 0.5rem;
+  padding: 0.5rem 1rem;
+  color: var(--soft);
+  border: 2px solid var(--line);
+  border-radius: 0.75rem;
+}
+
+.pick-result .points {
+  flex: none;
+  min-width: 4rem;
+  font: 900 3.5rem/1 var(--display);
+}
+
+.pick-result b {
+  display: block;
+  font: 900 1.5rem/1.2 var(--display);
+}
+
+.range,
+.current-over b {
+  white-space: nowrap;
+}
+
+.pick-result.points-10 {
+  color: var(--on);
+  background: var(--flood);
+  border-color: var(--accent);
+}
+
+.pick-result.points-10 .points {
+  font-size: 4.5rem;
+  color: var(--accent);
+}
+
+.pick-result.points-3 {
+  color: var(--ink);
+  background: var(--tint);
+  border-color: var(--link);
+}
+
+.pick-result.points-3 .points {
+  color: var(--link);
+}
+
+.pick-result:is(.points-10, .points-3) {
+  animation: pop 0.45s cubic-bezier(0.2, 1.8, 0.4, 1);
+}
+
+.pick-result:is(.points-10, .points-3) .points {
+  animation: land 0.6s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+
+@keyframes land {
+  from {
+    opacity: 0;
+    transform: translateY(-60%) scale(1.8) rotate(-12deg);
+  }
 }
 
 .picks li {
   display: grid;
   grid-template-columns: 1fr 3rem 9.5rem;
   gap: 0.5rem;
-  padding: 0.375rem 0;
+  padding: 0.5rem 0;
   font-size: 0.875rem;
   border-bottom: 1px solid var(--line);
 }
@@ -1293,13 +1401,74 @@ abbr {
   text-align: right;
 }
 
-.picks .scored .outcome {
-  font-weight: 600;
-  color: var(--good);
+.picks :is(.points-10, .points-3) {
+  font-weight: 700;
+  color: var(--link);
 }
 
 .predictions + section {
   margin-top: 2rem;
+}
+
+.podium {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.375rem;
+  align-items: end;
+  margin-top: 1rem;
+  text-align: center;
+}
+
+.podium li {
+  min-width: 0;
+}
+
+.podium .place-2 {
+  order: -1;
+}
+
+.podium-name {
+  display: block;
+  overflow: hidden;
+  padding: 0 0.25rem 0.25rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.podium .step {
+  display: grid;
+  align-content: center;
+  height: 5rem;
+  font-size: 0.875rem;
+  background: var(--tint);
+  border-top: 4px solid var(--link);
+}
+
+.podium .step b {
+  font: 900 2.5rem/1 var(--display);
+}
+
+.podium .place-1 .step {
+  height: 7.5rem;
+  color: var(--on);
+  background: var(--flood);
+  border-color: var(--accent);
+}
+
+.podium .place-1 .step b {
+  font-size: 4rem;
+}
+
+.podium .place-2 .step {
+  height: 6rem;
+}
+
+.podium .me .podium-name {
+  color: var(--link);
+  text-decoration: underline 2px;
+  text-underline-offset: 3px;
 }
 
 td:nth-child(2),
@@ -1308,6 +1477,11 @@ thead th:nth-child(2) {
 }
 
 section > table:not(.figures) :is(th, td):nth-child(2) {
+  text-align: left;
+}
+
+section > table:not(.figures) td:first-child {
+  width: 4rem;
   text-align: left;
 }
 
@@ -1687,8 +1861,10 @@ dialog form {
     border-bottom: 1px solid var(--line);
   }
 
+  /* The message box is in view even below the full scoreboard. */
   .panel.chat {
-    height: calc(100vh - 7.5rem);
+    height: max(24rem, 100vh - 30.5rem);
+    min-height: 0;
   }
 }
 

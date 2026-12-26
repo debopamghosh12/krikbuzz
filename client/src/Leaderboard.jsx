@@ -68,7 +68,8 @@ export default function Leaderboard({ match, userId, online, overResult }) {
       {failed && <p className="error">Can't load the leaderboard. The next over tries again.</p>}
       {!rows && !failed && <p className="empty">Loading…</p>}
       {rows?.length === 0 && <p className="empty">No points yet. Points come when a predicted over ends.</p>}
-      {shown.length > 0 && (
+      {shown.length > 0 && <Podium rows={shown.slice(0, 3)} userId={userId} />}
+      {shown.length > 3 && (
         <table aria-labelledby="leaderboard-title">
           <thead>
             <tr>
@@ -78,7 +79,7 @@ export default function Leaderboard({ match, userId, online, overResult }) {
             </tr>
           </thead>
           <tbody>
-            {shown.map((row) => (
+            {shown.slice(3).map((row) => (
               <tr key={row.user_id} className={row.user_id === userId ? 'me' : undefined}>
                 <td>{row.rank}</td>
                 <td>{row.name}{row.user_id === userId && ' (you)'}</td>
@@ -89,5 +90,23 @@ export default function Leaderboard({ match, userId, online, overResult }) {
         </table>
       )}
     </section>
+  );
+}
+
+// The top three, with the first in the middle. In the page they stay in order,
+// so a screen reader hears 1, 2, 3. Equal points share a rank.
+function Podium({ rows, userId }) {
+  return (
+    <ol className="podium">
+      {rows.map((row, i) => (
+        <li key={row.user_id} className={`place-${i + 1} ${row.user_id === userId ? 'me' : ''}`}>
+          <span className="podium-name">{row.name}{row.user_id === userId && ' (you)'}</span>
+          <span className="step">
+            <b><span className="visually-hidden">Rank </span>{row.rank}</b>
+            <span>{row.points} points</span>
+          </span>
+        </li>
+      ))}
+    </ol>
   );
 }

@@ -19,6 +19,13 @@ export function overStatus(match, lastBall) {
   return { finished: false, current: { innings, over, ended }, next };
 }
 
+// Legal balls left before the next over starts and locks. 0: the next ball
+// locks it. A wide or a no-ball gives everyone a little more time.
+export function ballsBeforeLock({ current }, lastBall) {
+  if (!current || current.ended) return 0;
+  return 6 - Number(lastBall.score.overs.split('.')[1]);
+}
+
 // 'saved' until the over starts, 'locked' while it is bowled, then 'scored' or 'void'.
 export function predictionStatus(prediction, { finished, current }) {
   if (prediction.status !== 'pending') return prediction.status;
