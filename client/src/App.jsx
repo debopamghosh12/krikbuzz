@@ -9,7 +9,7 @@ import LoginDialog from './LoginDialog.jsx';
 import Predictions from './Predictions.jsx';
 import Scorecard from './Scorecard.jsx';
 import { Panel, TabList } from './Tabs.jsx';
-import { count } from './matchState.js';
+import { count, ownerOf } from './matchState.js';
 import { lookOf, themeOf } from './teams.js';
 import { useCommentary } from './useCommentary.js';
 import { useKeyboard } from './useKeyboard.js';
@@ -50,11 +50,11 @@ export default function App() {
   const online = status === 'connecting' || status === 'live';
   const logIn = () => setLoginMode('login');
 
-  // The whole page wears the colours of the team that is batting.
-  const batting = data?.match.batting_team;
+  // The whole page wears the colours of the team that is batting, or has won.
+  const owner = ownerOf(data?.match);
   useEffect(() => {
-    document.querySelector('meta[name="theme-color"]').content = lookOf(batting).base;
-  }, [batting]);
+    document.querySelector('meta[name="theme-color"]').content = lookOf(owner).base;
+  }, [owner]);
 
   // Without room for two columns, the other sections lie over the Live page and
   // scroll by themselves. So the Live page stays exactly where it was.
@@ -92,7 +92,7 @@ export default function App() {
   );
 
   return (
-    <div className="themed" style={themeOf(batting)}>
+    <div className="themed" style={themeOf(owner)}>
       <Board
         match={data?.match}
         balls={data?.balls}

@@ -57,6 +57,9 @@ export function chaseOf({ innings, target, score }) {
   return { runs: Math.max(0, target - score.runs), balls: 120 - overs * 6 - balls };
 }
 
+// Whose colours the page wears: the team that is batting, and at the end the winner.
+export const ownerOf = (match) => match?.result?.winner ?? match?.batting_team;
+
 // Short scorecard text: "4", "W", "1wd", "5nb", "2lb".
 export function ballLabel({ runs, extras, wicket }) {
   if (wicket) return runs > 0 ? `W+${runs}` : 'W';

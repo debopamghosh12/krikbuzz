@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BALLS_KEPT, addBall, ballLabel, chaseOf, eventOf, groupByOver, heroOf, needsDetail, updateDetail,
+  BALLS_KEPT, addBall, ballLabel, chaseOf, eventOf, groupByOver, heroOf, ownerOf, needsDetail, updateDetail,
 } from '../../client/src/matchState.js';
 
 const match = {
@@ -154,4 +154,12 @@ describe('who a big moment belongs to', () => {
     expect(heroOf(now, ball(11, { batter: 'V. Nair', batter_runs: 4 }))).toBe('V. Nair');
     expect(heroOf(now, ball(11, { run_id: 2, batter: 'K. Menon', batter_runs: 4 }))).toBe('K. Menon');
   });
+});
+
+it('the page wears the colours of the batting team, and at the end of the winner', () => {
+  const teams = { batting_team: 'Mumbai Mariners' };
+  expect(ownerOf(undefined)).toBeUndefined();
+  expect(ownerOf({ ...teams, result: null })).toBe('Mumbai Mariners');
+  expect(ownerOf({ ...teams, result: { winner: 'Kolkata Comets' } })).toBe('Kolkata Comets');
+  expect(ownerOf({ ...teams, result: { winner: null } })).toBe('Mumbai Mariners'); // a tie
 });

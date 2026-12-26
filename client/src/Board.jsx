@@ -6,7 +6,8 @@
 import { useEffect, useRef, useState } from 'react';
 import Badge from './Badge.jsx';
 import BigMoment, { useBigMoment } from './BigMoment.jsx';
-import { ballLabel, chaseOf, count, eventOf, groupByOver, heroOf } from './matchState.js';
+import MatchEnd from './MatchEnd.jsx';
+import { ballLabel, chaseOf, count, eventOf, groupByOver, heroOf, ownerOf } from './matchState.js';
 import { lookOf, themeOf } from './teams.js';
 
 const STATUS_TEXT = {
@@ -30,6 +31,7 @@ export default function Board({ match: newest, balls = [], freshSeq, status, upd
   const score = match?.score;
   const innings = match?.scorecard.innings[match.innings - 1];
   const batting = match?.batting_team;
+  const owner = ownerOf(match);
   const other = match?.teams.find((team) => team !== batting);
   const hero = moment && match ? heroOf(match, moment.ball) : null;
   const statusText = status === 'offline' && updatedAt
@@ -39,10 +41,10 @@ export default function Board({ match: newest, balls = [], freshSeq, status, upd
     <>
       {/* Read out when it changes, whichever scoreboard is showing. */}
       <p className="visually-hidden" role="status">{statusText}</p>
-      <div className={`stage themed ${isCovered ? 'covered' : ''}`} style={themeOf(batting)}>
-        <Floodlights team={batting} />
+      <div className={`stage themed ${isCovered ? 'covered' : ''}`} style={themeOf(owner)}>
+        <Floodlights team={owner} />
         {header}
-        <section className="board" aria-label="Scoreboard">
+        <section className={`board ${match?.result ? 'ended' : ''}`} aria-label="Scoreboard">
           <div className="teams">
             <Badge team={batting} solid />
             <p>
@@ -60,17 +62,15 @@ export default function Board({ match: newest, balls = [], freshSeq, status, upd
             <span className="overs" aria-hidden="true">{score?.overs ?? '–'}<small>overs</small></span>
           </p>
           <Rates match={match} />
-          <p className={`situation ${match?.result ? 'result' : ''}`}>{match && situation(match)}</p>
-
-          {match?.result && status !== 'offline'
-            ? <p className="batters next-match">Next match starting</p>
-            : <Batters innings={innings} />}
+          <p className="situation">{match && situation(match)}</p>
+          <Batters innings={innings} />
           <Bowler innings={innings} />
           <ThisOver match={match} balls={balls} />
+          {match?.result && <MatchEnd match={match} isWaiting={status !== 'offline'} />}
           {moment && <BigMoment key={moment.ball.seq} kind={moment.kind} hero={hero} />}
         </section>
         {wipe && (
-          <div className="wipe" key={wipe.scene} style={themeOf(wipe.team)} aria-hidden="true">
+          <div className="wipe" key={wipe.times} style={themeOf(wipe.team)} aria-hidden="true">
             <Badge team={wipe.team} solid />
           </div>
         )}
@@ -79,13 +79,15 @@ export default function Board({ match: newest, balls = [], freshSeq, status, upd
       {/* Next to the full scoreboard it is a copy, for the eyes only. */}
       <section
         className={`slim-bar themed ${isSlim || isCovered ? 'shown' : ''} ${moment?.kind ?? ''}`}
-        style={themeOf(batting)}
+        style={themeOf(owner)}
         aria-label="Scoreboard"
         aria-hidden={!isCovered}
       >
-        <Badge team={batting} solid />
-        <b>{score ? `${score.runs}/${score.wickets}` : '–'}</b>
-        {moment ? (
+        <Badge team={owner} solid />
+        {!match?.result && <b>{score ? `${score.runs}/${score.wickets}` : '–'}</b>}
+        {match?.result ? (
+          <b className="slim-result">{match.result.text}</b>
+        ) : moment ? (
           <span className="flash" key={moment.ball.seq}><b>{moment.kind}</b> {hero}</span>
         ) : (
           <>
@@ -100,23 +102,25 @@ export default function Board({ match: newest, balls = [], freshSeq, status, upd
 }
 
 const sceneOf = (match) => match && `${match.run_id}-${match.innings}`;
+const isSameScene = (a, b) => sceneOf(a) === sceneOf(b) && !a?.result === !b?.result;
 
-// The last ball of an innings can be a big one, and the next innings opens at
-// once. Then the old innings stays until the moment is over.
+// The last ball of an innings can be a big one, and the next innings or the
+// result is there at once. Then the old scene stays until the moment is over.
 function useHeld(newest, isBusy) {
   const [held, setHeld] = useState(newest);
-  const show = isBusy && held && sceneOf(held) !== sceneOf(newest) ? held : newest;
+  const show = isBusy && held && !isSameScene(held, newest) ? held : newest;
   if (show !== held) setHeld(show);
   return show;
 }
 
-// { scene, team } of the innings that has just ended: its colour leaves the
-// screen sideways and uncovers the new one. null before the first change.
+// When the colour of the page changes, the old one leaves the screen sideways
+// and uncovers the new one: { team, times }, or null before the first change.
 function useWipe(match) {
-  const scene = sceneOf(match);
-  const [now, setNow] = useState({ scene, team: match?.batting_team, wipe: null });
-  if (scene !== now.scene) {
-    setNow({ scene, team: match?.batting_team, wipe: now.scene ? { scene, team: now.team } : null });
+  const owner = ownerOf(match);
+  const [now, setNow] = useState({ owner, wipe: null });
+  if (owner !== now.owner) {
+    const times = (now.wipe?.times ?? 0) + 1;
+    setNow({ owner, wipe: now.owner ? { team: now.owner, times } : null });
   }
   return now.wipe;
 }
