@@ -1,6 +1,7 @@
 // Connects the live match to React: load once over HTTP, then follow the balls.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { callApi } from './api.js';
+import { createFreshness } from './freshness.js';
 import { createLiveConnection } from './liveConnection.js';
 import { BALLS_KEPT, addBall, needsDetail, updateDetail } from './matchState.js';
 
@@ -20,6 +21,7 @@ async function loadMatch(matchId) {
 // old copy, because the server cannot be reached
 // status: from liveConnection
 // problem: text to show, or null
+// freshSeq: the newest ball that came live, and not in a replay after a reconnect
 // news: the latest wicket, for screen readers
 // overResult: the newest over_result message, or null if we may have missed one
 // subscribe(listener): calls it with every message that is not a ball, and
@@ -28,6 +30,7 @@ export function useLiveMatch(matchId) {
   const [data, setData] = useState(null);
   const [status, setStatus] = useState('connecting');
   const [problem, setProblem] = useState(null);
+  const [freshSeq, setFreshSeq] = useState(null);
   const [news, setNews] = useState('');
   const [overResult, setOverResult] = useState(null);
   const listeners = useRef(new Set());
@@ -41,6 +44,7 @@ export function useLiveMatch(matchId) {
     let connection;
     let loadTimer;
     let detailTimer;
+    const isFresh = createFreshness();
     let latest; // the same as `data`, but readable straight away
 
     function show(next) {
@@ -90,6 +94,7 @@ export function useLiveMatch(matchId) {
     function onBall(ball) {
       if (needsDetail(latest.match, ball)) refreshSoon();
       show(addBall(latest, ball));
+      if (isFresh(ball, Date.now())) setFreshSeq(ball.seq);
       if (ball.wicket) {
         const { runs, wickets } = ball.score;
         setNews(`Wicket. ${ball.wicket.player_out} is out. ${runs} for ${wickets}.`);
@@ -119,5 +124,5 @@ export function useLiveMatch(matchId) {
     };
   }, [matchId]);
 
-  return { data, status, problem, news, overResult, subscribe };
+  return { data, status, problem, freshSeq, news, overResult, subscribe };
 }
