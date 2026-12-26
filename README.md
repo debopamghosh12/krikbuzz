@@ -37,7 +37,9 @@ Connects all the clients first, then makes `--churn` of them drop without warnin
 
 `--signups 20` also makes 20 new users sign up at once half-way. They stay in the database.
 
-`--predict` signs every client up first, then makes each one predict every next over and read its points after it, as the page does. `--chat` makes each client send a chat message every 10 seconds. Those users, predictions and messages stay in the database too, and show on the page, so use it only on a test database.
+`--predict` signs every client up first, then makes each one predict every next over and read its points after it, as the page does. `--chat` makes each client send a chat message every 10 seconds, and `--ask` a question. `--every 30` changes the 10 seconds. Those users, predictions and messages stay in the database too, and show on the page, so use it only on a test database.
+
+To test a server in Docker Desktop, run the load test in a container too. Docker's clock can drift from the computer's by half a second within a minute, which shows up as false latency.
 
 ## Settings
 
