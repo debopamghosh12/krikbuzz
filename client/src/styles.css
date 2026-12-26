@@ -158,6 +158,12 @@ input {
   outline-offset: 2px;
 }
 
+/* Only code moves the focus to a heading, after a move to another page, so that
+   screen readers read it. Nobody can press it, so it needs no ring. */
+h1:focus-visible {
+  outline: none;
+}
+
 .panel:focus-visible {
   outline-offset: -3px;
 }
