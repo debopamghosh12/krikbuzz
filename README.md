@@ -1,6 +1,6 @@
 # Krikbuzz Live
 
-A real-time cricket match centre: a demo match that never stops, with fictional teams. The score reaches every fan within a second. A fan who loses the network gets every missed ball. Around it are over-by-over predictions, moderated chat, AI commentary and "Ask the match".
+A real-time cricket match centre: a demo match that never stops, with six fictional teams taking turns. The score reaches every fan within a second. A fan who loses the network gets every missed ball. Around it are over-by-over predictions, moderated chat, AI commentary and "Ask the match".
 
 **Live:** <https://krikbuzz-7g7p.onrender.com>
 
@@ -146,13 +146,13 @@ The image limited to 0.1 CPU and 512 MB, like a small free server. Postgres and 
 
 | 50 clients, 10 of them dropping and reconnecting | Innings 1 ends during the test | The match ends during the test | With chat and questions from every client |
 |---|---|---|---|
-| Ball deliveries | 1800 of 1800 | 1500 of 1500 | 1500 of 1500 |
+| Ball deliveries | 1800 of 1800 | 1450 of 1450 | 1500 of 1500 |
 | Missing, repeated, out of order | 0 | 0 | 0 |
-| Latency p50 / p99 | 5 / 9 ms | 6 / 9 ms | 5 / 12 ms |
-| Slowest ball | 13 ms | 9 ms | 13 ms |
+| Latency p50 / p99 | 5 / 9 ms | 10 / 101 ms | 5 / 12 ms |
+| Slowest ball | 13 ms | 102 ms | 13 ms |
 | Within 1 second | 100% | 100% | 100% |
 
-A simulated AI answered in these tests. The contract tests pass 29 of 29 on the same limited image.
+The middle column is the newest: there the next match starts with two other teams, and no AI was used. A simulated AI answered in the other two. The contract tests pass 29 of 29 on the same limited image.
 
 Earlier and harder runs did not all pass: 200 clients had balls up to 1.35 s late, and one run with far more chat and questions than normal had a ball at 1.14 s. No ball was ever lost.
 
@@ -189,6 +189,7 @@ More in [how it works](docs/HOW-IT-WORKS.md), the [walkthrough](docs/WALKTHROUGH
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | none | The admin account, created or updated at startup |
 | `GEMINI_API_KEY`, `GROQ_API_KEY` | none | Optional AI keys. See [Where AI is used](#where-ai-is-used) |
 | `BALL_INTERVAL_MS` | `2500` | Time between simulated balls |
+| `TEAM_VARIETY` | `on` | `on`: every match has its own fixture. `off`: new matches use the original two teams. See [Going back to an older version](#going-back-to-an-older-version) |
 | `WS_PING_INTERVAL_MS` | `30000` | How often WebSocket clients are pinged |
 
 ## Deploy
@@ -204,7 +205,15 @@ Any host that runs a Dockerfile and supports WebSockets will work.
 
 The container runs migrations and then starts the server. Use a plan that does not sleep when idle, because the demo match must always be live.
 
-To try the image locally:
+### Going back to an older version
+
+Versions from before the six teams know only Kolkata Comets and Mumbai Mariners. They cannot continue a match with other teams: they would stop bowling and answer with errors. So go back in this order:
+
+1. Set `TEAM_VARIETY=off` and restart. The match in progress still finishes with its own teams.
+2. Wait until the page shows Kolkata Comets v Mumbai Mariners, at most about 11 minutes. From then on, every match does.
+3. Deploy the older version. The new database column can stay.
+
+### Try the image locally
 
 ```sh
 docker build -t krikbuzz-live .
@@ -230,7 +239,7 @@ Not modelled:
 - `server/routes/`: match, auth, prediction, chat and ask API
 - `server/db/`: migration runner, SQL migrations, connection pool, and the queries: `store.js` for matches, `users.js`, `predictions.js`, `chat.js`, `commentary.js`, `summaries.js`
 - `server/engine/`: scoring engine. `match.js` applies balls, `checks.js` rejects impossible ones, `views.js` builds the JSON shapes
-- `server/simulator/`: `script.js` decides each ball, `play.js` applies and stores it, `simulator.js` runs the clock and holds the lock
+- `server/simulator/`: `fixtures.js` has the teams and who plays whom, `script.js` decides each ball, `play.js` applies and stores it, `simulator.js` runs the clock and holds the lock
 - `server/auth/`: password hashing, tokens, middleware, login limit and admin setup
 - `server/predictions/`: `rules.js` holds buckets and points, `scorer.js` scores finished overs and announces them
 - `server/chat/`: word list, local filter and moderation

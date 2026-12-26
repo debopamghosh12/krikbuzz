@@ -9,6 +9,14 @@ The details behind the [README](../README.md). For questions and answers, see th
 - One simulator runs across all instances. It holds a Postgres advisory lock on its own connection and writes balls on that same connection. If the connection drops, the lock and the ability to write go together, and any instance can take over.
 - After a restart or an error, it replays the stored balls and carries on with the next one. Missed ticks are not made up.
 
+## Teams and fixtures
+
+Each of the 12 scripts has its own fixture among six fictional teams (`server/simulator/fixtures.js`). A script decides what happens from its seed and the position in the match, never from the names, so changing the teams did not change any score.
+
+A run stores a copy of its two teams with its first ball, in `match_runs.teams`. Everything that needs names reads them from the run: the replay after a restart, the API, commentary, summaries and Ask. Work that is done a little later, such as a summary, asks for the teams of its own run, because the next match may have begun. A run without a copy uses the original teams in `matches.teams`. That covers runs from before the column existed, and a run that the old server starts during a deploy.
+
+On the page, a ball of the next match has to wait: it does not say who is playing. The finished match stays, with its result, until the new match's detail is here. Then teams, players, score and balls change in one step (`client/src/matchState.js`). If that request fails, the next ball asks again.
+
 ## How a reconnecting fan gets missed balls
 
 `server/hub.js` sends each new ball to everyone watching. For a client that connects with `since=<its last seq>`:
@@ -65,7 +73,7 @@ Every ball gets one line, and no ball ever waits for it (`server/commentary/`):
 
 1. When a ball is stored and sent, the simulator says so and carries on. The commentator works on its own, on the connection pool.
 2. If the same facts were described before, the AI line comes from the cache. The 12 scripts repeat, so after about 2 hours of play nearly every line does.
-3. Otherwise a template line goes out at once, and the ball waits in a queue. Up to 16 balls go to the AI in one call, at most every 40 seconds, and only when 8 are waiting or the oldest has waited 2 minutes. Good lines are kept and replace their templates. Facts whose line was rejected 3 times keep their template for good, so they stop using the quota.
+3. Otherwise a template line goes out at once, and the ball waits in a queue with the names of its match's players. Up to 16 balls go to the AI in one call, at most every 40 seconds, and only when 8 are waiting or the oldest has waited 2 minutes. Good lines are kept and replace their templates. Facts whose line was rejected 3 times keep their template for good, so they stop using the quota.
 
 `check.js` decides whether an AI line is good. It knows the facts and rejects what it cannot match with them: a number, a name, "four" on a dot ball, the wrong kind of wicket. It cannot recognise every invented detail, such as where the ball went. The prompt forbids those.
 

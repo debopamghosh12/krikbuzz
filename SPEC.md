@@ -373,3 +373,12 @@ A message is `{ "id": 12, "user_id": 7, "name": "Asha", "text": "What a shot!", 
 
 - The service worker saves only `/`, its assets and icons, `GET /api/matches` and `GET /api/matches/:id`. It uses them only when the server cannot be reached or answers with a 5xx.
 - A saved match has the extra response header `x-saved-at`, an ISO time. The server never sends it.
+
+## B18. Teams and fixtures
+
+- Every run of the demo match can have other teams. `teams`, and every player name, belong to the run in `run_id`. The first team bats first.
+- There are 6 fictional teams of 11 and a fixed table of 12 fixtures, one for each match script (`server/simulator/fixtures.js`). The same script always has the same fixture. The same two teams never meet twice in a row.
+- A run's teams are stored in `match_runs.teams` with its first ball. `NULL` means the teams in `matches.teams`, as for runs from before this column.
+- The fields of a ball have not changed, and a ball does not name its teams. When `run_id` changes, a client must read `GET /api/matches/:id` before it shows the new score.
+- `TEAM_VARIETY=off` gives new runs the teams in `matches.teams`. A run in progress keeps its teams.
+- Ask answers a question about a player of another team with "K. Menon plays for Kolkata Comets and is not in this match.", and `source` is `"refused"`.
