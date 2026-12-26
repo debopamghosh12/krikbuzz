@@ -104,7 +104,7 @@ npm run ai:check                                      # real AI calls, needs key
 
 - **Tests** create and drop their own databases and use a fake AI server. Set `TEST_DATABASE_URL` to use another Postgres.
 - **Contract tests** print one line per check. To test the live site, use `--url https://krikbuzz-7g7p.onrender.com`. They create 3 users named "Contract Test" and one chat message, which stay. Set `CONTRACT_ADMIN_EMAIL` and `CONTRACT_ADMIN_PASSWORD` to check `/simulate` as an admin too. Run them once a minute at most.
-- GitHub Actions runs the tests, the build and the contract tests on every push, without AI keys.
+- GitHub Actions runs the tests, the build and the contract tests on every push, without AI keys. A second workflow, "Live load test", is started by hand and runs the load test against the live site from GitHub's network.
 
 <details><summary>More about the load test</summary>
 

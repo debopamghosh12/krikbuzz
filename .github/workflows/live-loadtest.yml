@@ -1,0 +1,24 @@
+# Runs the 50-client load test against the live site from GitHub's network, to
+# compare with runs from a home network. Started by hand only: Actions tab,
+# "Live load test", "Run workflow". It needs no secrets and creates no users.
+name: Live load test
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+concurrency: live-loadtest # two at once would disturb each other's results
+
+jobs:
+  loadtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run loadtest -- --url https://krikbuzz-7g7p.onrender.com --clients 50 --seconds 60 --churn 10 --runs 3
