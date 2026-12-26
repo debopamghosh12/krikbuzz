@@ -1,5 +1,6 @@
 // Works out which over can be predicted, from what the page knows. Pure
 // functions. The server has the final say: it may refuse a late prediction.
+import { count } from './matchState.js';
 
 // Returns { finished, current, next }.
 // current: { innings, over, ended }, the over of the newest ball, or null.
@@ -41,4 +42,10 @@ export function mergePredictions(known, fetched) {
   const byId = new Map([...known, ...fetched].map((p) => [p.id, p]));
   return [...byId.values()].sort((a, b) =>
     b.run_id - a.run_id || b.innings - a.innings || b.over - a.over);
+}
+
+// "Over 9 made 6 runs.", and which innings if it is not the one being played.
+export function resultText({ innings, over, runs }, currentInnings) {
+  const name = innings === currentInnings ? `Over ${over}` : `Innings ${innings}, over ${over}`;
+  return `${name} made ${count(runs, 'run')}.`;
 }

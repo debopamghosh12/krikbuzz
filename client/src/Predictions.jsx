@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import LoginPrompt from './LoginPrompt.jsx';
 import { count, groupByOver } from './matchState.js';
-import { ballsBeforeLock, mergePredictions, overStatus, predictionStatus } from './predictionState.js';
+import { ballsBeforeLock, mergePredictions, overStatus, predictionStatus, resultText } from './predictionState.js';
 
 const BUCKETS = ['0-5', '6-10', '11+'];
 
@@ -111,7 +111,7 @@ export default function Predictions({ match, balls, session, online, overResult,
           </span>
         </p>
       )}
-      {user && <Result pick={result} />}
+      {user && <Result pick={result} innings={match.innings} />}
 
       {user && (
         <>
@@ -139,7 +139,7 @@ export default function Predictions({ match, balls, session, online, overResult,
 
 // How the newest pick turned out. The place is there from the start, so that
 // nothing moves when the points arrive.
-function Result({ pick }) {
+function Result({ pick, innings }) {
   if (!pick) {
     return (
       <p className="pick-result">
@@ -152,7 +152,7 @@ function Result({ pick }) {
   return (
     <p className={`pick-result points-${pick.points}`} key={pick.id}>
       <span className="points">+{pick.points}</span>
-      <span><b>{title}</b> Over {pick.over} made {count(pick.runs, 'run')}. You said <span className="range">{pick.bucket}</span>.</span>
+      <span><b>{title}</b> {resultText(pick, innings)} You said <span className="range">{pick.bucket}</span>.</span>
     </p>
   );
 }

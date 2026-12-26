@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import {
-  ballsBeforeLock, mergePredictions, overStatus, predictionStatus,
+  ballsBeforeLock, mergePredictions, overStatus, predictionStatus, resultText,
 } from '../../client/src/predictionState.js';
 
 const match = { result: null, target: null };
@@ -58,4 +58,11 @@ it.each([
   ['all out mid-over', ball(1, 9, '8.2', { score: { wickets: 10 } }), 0],
 ])('balls before the next over locks: %s', (_name, lastBall, left) => {
   expect(ballsBeforeLock(status(lastBall), lastBall)).toBe(left);
+});
+
+it('a result names its innings only if it is not the one being played', () => {
+  const pick = { innings: 1, over: 9, runs: 6 };
+  expect(resultText(pick, 1)).toBe('Over 9 made 6 runs.');
+  expect(resultText(pick, 2)).toBe('Innings 1, over 9 made 6 runs.');
+  expect(resultText({ innings: 2, over: 1, runs: 1 }, 2)).toBe('Over 1 made 1 run.');
 });
