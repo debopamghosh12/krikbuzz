@@ -134,6 +134,10 @@ Every ball gets one line, and no ball ever waits for it (`server/commentary/`):
 
 Only the server with the simulator lock does this. Each pass looks for all balls of the match without a line, so whatever a crash left behind is repaired.
 
+### The ball comes first
+
+On 0.1 CPU a burst of requests could hold up a ball by more than a second. Two things prevent that. A ball is stored in one trip to the database, and `server/ball-first.js` makes API requests wait from 150 ms before a ball is due until it has been sent.
+
 ### Ask the match: why it cannot invent a number
 
 The AI only chooses which question was asked. `understand.js` gets back something like `{"name": "batter_stats", "player": "Menon"}` and throws away anything of another shape. `queries.js` then reads the scorecard and fills in a fixed sentence. The AI never sees the scorecard, and nothing it writes is shown.
@@ -174,6 +178,7 @@ Not modelled:
 - `server/chat/`: word list, local filter and moderation
 - `server/commentary/`: `facts.js` has a ball's facts and the template lines, `ai-lines.js` the prompt, `check.js` accepts or rejects AI lines, `commentator.js` runs it all
 - `server/ask/`: `understand.js` turns a question into queries with AI, `keywords.js` without, `queries.js` answers them, `players.js` finds the player that is meant
+- `server/ball-first.js`: makes other work wait while a ball is due
 - `server/match-detail.js`: reads the scorecard, for the match and ask routes
 - `server/numbers.js`: turns number words into digits
 - `server/ai/`: `client.js` calls the AI models, `budget.js` keeps to their limits

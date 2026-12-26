@@ -15,6 +15,7 @@ import { SCRIPT_SEEDS, nextDelivery } from './script.js';
 const SIMULATOR_LOCK_ID = 715002;
 const LOCK_RETRY_MS = 1_000;
 const OLD_RUNS_TO_KEEP = 5; // besides the current one
+const WARNING_MS = 150; // how long before a ball 'ball_soon' comes
 
 // events: an EventEmitter that gets a 'ball' event for each stored ball, also for
 // balls stored by another server while this one waits for the lock.
@@ -22,7 +23,8 @@ const OLD_RUNS_TO_KEEP = 5; // besides the current one
 // the ball that ends an over, and once on taking the lock, in case the previous
 // server stopped before anyone could react to its last over. 'bowled', with the
 // same position, comes after every ball in the same way. 'lock_lost' says that
-// another server may be bowling now.
+// another server may be bowling now. 'ball_soon' comes shortly before each ball,
+// so that other work can make room for it.
 export function createSimulator({ databaseUrl, pool, events, tickMs, matchId = 'demo' }) {
   let stopped = false;
   let wakeUp = () => {}; // ends the current sleep early
@@ -50,6 +52,9 @@ export function createSimulator({ databaseUrl, pool, events, tickMs, matchId = '
           }
           await loadFromDatabase();
         }
+        if (extraBalls.length === 0) await sleep(nextTickAt - WARNING_MS - performance.now());
+        if (stopped) break;
+        events.emit('ball_soon');
         if (extraBalls.length === 0) await sleep(nextTickAt - performance.now());
         if (stopped) break;
         if (extraBalls.length > 0) await bowlExtraBall();

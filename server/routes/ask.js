@@ -9,7 +9,7 @@ import { createRateLimit } from '../rate-limit.js';
 
 const MAX_LENGTH = 300;
 
-export function createAskRoutes({ pool, jwtSecret, ai, getDetail }) {
+export function createAskRoutes({ pool, jwtSecret, ai, getDetail, ballFirst }) {
   const router = Router();
   const understand = createUnderstanding(ai);
   const rateLimit = createRateLimit({ max: 20, windowMs: 60_000 });
@@ -29,6 +29,7 @@ export function createAskRoutes({ pool, jwtSecret, ai, getDetail }) {
     }
 
     const queries = await understand(question, match.teams);
+    await ballFirst(); // the AI may have answered just as a ball is due
     // Read the match after the AI has answered, so the numbers are fresh.
     const detail = await getDetail(match.id);
     const balls = queries?.some((query) => BALL_QUERIES.includes(query.name))

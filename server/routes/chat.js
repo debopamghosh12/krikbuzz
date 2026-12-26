@@ -9,7 +9,7 @@ import { createRateLimit } from '../rate-limit.js';
 const MAX_LENGTH = 300;
 const MESSAGES_SHOWN = 50;
 
-export function createChatRoutes({ pool, jwtSecret, hub, ai }) {
+export function createChatRoutes({ pool, jwtSecret, hub, ai, ballFirst }) {
   const router = Router();
   const moderator = createModerator(ai);
   const rateLimit = createRateLimit({ max: 5, windowMs: 10_000 }); // per user
@@ -39,6 +39,7 @@ export function createChatRoutes({ pool, jwtSecret, hub, ai }) {
       return res.status(422).json({ error: 'Message blocked. Please keep the chat friendly' });
     }
 
+    await ballFirst(); // the AI may have answered just as a ball is due
     const message = await saveMessage(pool, { matchId, user: req.user, text });
     hub.broadcast(matchId, { type: 'chat', message });
     res.status(201).json({ message });

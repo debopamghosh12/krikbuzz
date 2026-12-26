@@ -3,6 +3,7 @@ import { EventEmitter } from 'node:events';
 import http from 'node:http';
 import { createAi } from './ai/client.js';
 import { createApp } from './app.js';
+import { createBallFirst } from './ball-first.js';
 import { createCommentator } from './commentary/commentator.js';
 import { createHub } from './hub.js';
 import { createScorer } from './predictions/scorer.js';
@@ -18,7 +19,8 @@ export function createServer(config, pool, events = new EventEmitter(), simulato
   const commentator = createCommentator({
     pool, events, hub, ai, batchEveryMs: config.commentaryBatchMs,
   });
-  const app = createApp({ pool, jwtSecret: config.jwtSecret, simulator, hub, ai });
+  const ballFirst = createBallFirst(events);
+  const app = createApp({ pool, jwtSecret: config.jwtSecret, simulator, hub, ai, ballFirst });
   const httpServer = http.createServer(app);
   const { wss, close: closeWebSockets } = attachWebSocket(httpServer, pool, hub, {
     pingIntervalMs: config.wsPingIntervalMs,

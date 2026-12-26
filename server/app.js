@@ -12,7 +12,8 @@ import { createPredictionRoutes } from './routes/predictions.js';
 
 const CLIENT_DIR = fileURLToPath(new URL('../client/dist', import.meta.url));
 
-export function createApp({ pool, jwtSecret, simulator, hub, ai }) {
+// ballFirst: see ball-first.js.
+export function createApp({ pool, jwtSecret, simulator, hub, ai, ballFirst }) {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', TRUSTED_PROXIES); // makes req.ip the visitor's address
@@ -22,12 +23,13 @@ export function createApp({ pool, jwtSecret, simulator, hub, ai }) {
     res.json({ status: 'ok' });
   });
 
+  app.use('/api', (req, res, next) => ballFirst().then(next));
   app.use('/api', express.json({ limit: '10kb' }));
   app.use('/api/auth', createAuthRoutes(pool, jwtSecret));
   app.use('/api/matches', createMatchRoutes({ pool, jwtSecret, simulator, getDetail }));
   app.use('/api/matches', createPredictionRoutes(pool, jwtSecret));
-  app.use('/api/matches', createChatRoutes({ pool, jwtSecret, hub, ai }));
-  app.use('/api/matches', createAskRoutes({ pool, jwtSecret, ai, getDetail }));
+  app.use('/api/matches', createChatRoutes({ pool, jwtSecret, hub, ai, ballFirst }));
+  app.use('/api/matches', createAskRoutes({ pool, jwtSecret, ai, getDetail, ballFirst }));
 
   // An unknown /api route must be a JSON 404, so it never reaches the client files.
   app.use('/api', (req, res) => {
