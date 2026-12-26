@@ -1,21 +1,30 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { callApi } from './api.js';
 
 const ROWS_SHOWN = 10;
 
 export default function Leaderboard({ match, userId, online, overResult }) {
   const [scope, setScope] = useState('current'); // or 'all'
+  const hasChosen = useRef(false); // has the user pressed one of the two buttons?
   const [rows, setRows] = useState(null); // null while loading
   const [failed, setFailed] = useState(false);
   const { id, run_id: runId } = match;
 
   useEffect(() => {
+    // Early in a match nobody has points yet. Show all time then, unless the user
+    // chose this match.
+    const show = (loaded) => {
+      const useAllTime = scope === 'current' && loaded.length === 0 && !hasChosen.current;
+      if (useAllTime) setScope('all');
+      setRows(useAllTime ? null : loaded);
+      setFailed(false);
+    };
+
     // The over_result message brings this match's top 10. That is all we need,
     // unless the user is not in it: then ask, to show their own row too.
     const top = scope === 'current' && overResult?.run_id === runId ? overResult.leaderboard : null;
     if (top && (!userId || top.some((row) => row.user_id === userId))) {
-      setRows(top);
-      setFailed(false);
+      show(top);
       return undefined;
     }
     if (!online) return undefined;
@@ -26,9 +35,7 @@ export default function Leaderboard({ match, userId, online, overResult }) {
       try {
         const query = scope === 'current' ? '?run=current' : '';
         const { leaderboard } = await callApi(`/api/matches/${id}/leaderboard${query}`);
-        if (!active) return;
-        setRows(leaderboard);
-        setFailed(false);
+        if (active) show(leaderboard);
       } catch {
         if (active) setFailed(true);
       }
@@ -40,6 +47,7 @@ export default function Leaderboard({ match, userId, online, overResult }) {
   }, [scope, id, runId, userId, online, overResult]);
 
   function choose(next) {
+    hasChosen.current = true;
     if (next === scope) return;
     setScope(next);
     setRows(null);
