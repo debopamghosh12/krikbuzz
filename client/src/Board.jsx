@@ -41,7 +41,9 @@ export default function Board({ match, balls = [], status, updatedAt }) {
         {event && <p className={`event ${event}`} aria-hidden="true">{EVENT_TEXT[event]}</p>}
 
         <p className="situation">{match && situation(match)}</p>
-        <Batters innings={innings} />
+        {match?.result && status !== 'offline'
+          ? <p className="batters next-match">Next match starting</p>
+          : <Batters innings={innings} />}
         <Bowler innings={innings} />
         <ThisOver balls={balls} />
       </div>

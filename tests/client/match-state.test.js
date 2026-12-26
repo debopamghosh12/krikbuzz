@@ -20,12 +20,46 @@ it('a new ball brings its own score', () => {
   expect(next.balls.map((b) => b.seq)).toEqual([11]);
 });
 
-it('the first ball of a new match clears the old result and target', () => {
+describe('a new match has other teams, so everything changes together', () => {
   const finished = {
-    ...match, innings: 2, batting_team: 'Mariners', target: 60, result: { text: 'Comets won' },
+    match: {
+      ...match, innings: 2, batting_team: 'Mariners', target: 60, result: { text: 'Comets won' },
+    },
+    balls: [ball(10)],
   };
-  expect(addBall({ match: finished, balls: [] }, ball(11, { run_id: 2 })).match).toMatchObject({
-    run_id: 2, innings: 1, batting_team: 'Comets', target: null, result: null, score: { runs: 51 },
+  const next = (last_seq) => ({
+    ...match, run_id: 2, last_seq, teams: ['Jackals', 'Cyclones'], batting_team: 'Jackals', score: { runs: 3 },
+  });
+  const seqs = (state) => state.balls.map((b) => b.seq);
+
+  it('its balls wait, and the old match stays whole, until its detail is here', () => {
+    const waiting = [11, 12].reduce((state, seq) => addBall(state, ball(seq, { run_id: 2 })), finished);
+    expect(waiting.match).toBe(finished.match);
+    expect(waiting.balls).toBe(finished.balls);
+    expect(needsDetail(waiting.match, ball(12, { run_id: 2 }))).toBe(true); // every ball asks again
+
+    const started = updateDetail(waiting, next(12));
+    expect(started.match).toEqual(next(12));
+    expect(seqs(started)).toEqual([10, 11, 12]);
+    expect(started.waiting).toBeUndefined();
+  });
+
+  it('balls that are newer than the detail are added to the new teams', () => {
+    const waiting = [11, 12].reduce((state, seq) => addBall(state, ball(seq, { run_id: 2 })), finished);
+    const started = updateDetail(waiting, next(11));
+    expect(started.match).toMatchObject({
+      last_seq: 12, teams: ['Jackals', 'Cyclones'], batting_team: 'Jackals', result: null, score: { runs: 51 },
+    });
+    expect(seqs(started)).toEqual([10, 11, 12]);
+  });
+
+  it('a detail that is there before the ball waits for it', () => {
+    expect(updateDetail(finished, next(11))).toBe(finished);
+  });
+
+  it('a late detail of the old match changes nothing afterwards', () => {
+    const started = updateDetail(addBall(finished, ball(11, { run_id: 2 })), next(11));
+    expect(updateDetail(started, finished.match)).toBe(started);
   });
 });
 

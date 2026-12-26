@@ -405,6 +405,11 @@ h1 {
   text-overflow: ellipsis;
 }
 
+.next-match {
+  font-weight: 600;
+  line-height: 2.75rem;
+}
+
 .on-strike::after {
   display: inline-block;
   width: 0.5rem;
@@ -927,6 +932,13 @@ dialog form {
   .bowler,
   .this-over {
     display: none;
+  }
+
+  .next-match {
+    display: block;
+    grid-area: situation;
+    justify-self: end;
+    line-height: inherit;
   }
 }
 

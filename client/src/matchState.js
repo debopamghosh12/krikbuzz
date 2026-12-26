@@ -1,12 +1,19 @@
-// What the page knows: { match, balls }. Pure functions, no React or network.
+// What the page knows: { match, balls, waiting }. Pure functions, no React or network.
 // match is GET /api/matches/:id. match.last_seq says how recent its score is.
 // balls are the newest ones, oldest first.
+// waiting: balls of the next match, or left out if there are none. The next
+// match has other teams, and a ball does not say which. So the finished match
+// stays on the page until its successor's detail is here, and then the teams,
+// players, score and balls all change together.
 import { addToScorecard } from './scorecardState.js';
 
 export const BALLS_KEPT = 60;
 
-export function addBall({ match, balls }, ball) {
+export function addBall(state, ball) {
+  const { match, balls, waiting = [] } = state;
+  if (ball.run_id > match.run_id) return { ...state, waiting: [...waiting, ball].slice(-BALLS_KEPT) };
   return {
+    ...state,
     balls: [...balls, ball].slice(-BALLS_KEPT),
     // A detail we fetched may already be ahead of this ball. Never go back.
     match: ball.seq > match.last_seq ? withBall(match, ball) : match,
@@ -14,23 +21,24 @@ export function addBall({ match, balls }, ball) {
 }
 
 function withBall(match, ball) {
-  const isNewRun = ball.run_id !== match.run_id;
-  const scorecard = isNewRun ? { innings: [] } : match.scorecard;
-  const next = {
+  return {
     ...match,
     last_seq: ball.seq,
-    run_id: ball.run_id,
     innings: ball.innings,
     batting_team: match.teams[ball.innings - 1], // the first team always bats first
     score: ball.score,
-    scorecard: addToScorecard(scorecard, match.teams, ball),
+    scorecard: addToScorecard(match.scorecard, match.teams, ball),
   };
-  // A new match has started, so the old result must not stay beside its score.
-  return isNewRun ? { ...next, target: null, result: null } : next;
 }
 
 // Takes in a freshly fetched match detail, unless balls have overtaken it.
 export function updateDetail(state, detail) {
+  if (detail.run_id > state.match.run_id) {
+    // Its first ball is still on the way, and will make the page ask again.
+    if (!state.waiting) return state;
+    const { waiting, balls } = state;
+    return waiting.reduce(addBall, { match: detail, balls });
+  }
   return detail.last_seq >= state.match.last_seq ? { ...state, match: detail } : state;
 }
 
