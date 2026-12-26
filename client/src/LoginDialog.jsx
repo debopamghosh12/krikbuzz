@@ -27,7 +27,10 @@ export default function LoginDialog({ mode, onChangeMode, session, onClose }) {
   return (
     <dialog ref={dialog} onClose={onClose} aria-labelledby="login-title">
       <form onSubmit={handleSubmit}>
-        <h2 id="login-title">{isSignup ? 'Sign up' : 'Log in'}</h2>
+        <div className="dialog-top">
+          <h2 id="login-title">{isSignup ? 'Sign up' : 'Log in'}</h2>
+          <p>To predict overs and join the chat</p>
+        </div>
         {isSignup && (
           <label>
             Name, as other fans see it
@@ -49,7 +52,7 @@ export default function LoginDialog({ mode, onChangeMode, session, onClose }) {
           />
         </label>
         {error && <p className="error" role="alert">{error}</p>}
-        <button type="submit" disabled={busy}>
+        <button type="submit" className="big-button" disabled={busy}>
           {busy ? 'Please wait…' : isSignup ? 'Create account' : 'Log in'}
         </button>
         <button
