@@ -1,6 +1,7 @@
 // The Express app: the JSON API plus the built React client.
 import { fileURLToPath } from 'node:url';
 import express from 'express';
+import { createClientFiles } from './client-files.js';
 import { createDetailReader } from './match-detail.js';
 import { TRUSTED_PROXIES } from './proxies.js';
 import { TooBusyError } from './queue.js';
@@ -36,7 +37,7 @@ export function createApp({ pool, jwtSecret, simulator, hub, ai, ballFirst }) {
     res.status(404).json({ error: 'Not found' });
   });
 
-  app.use(express.static(CLIENT_DIR));
+  app.use(createClientFiles(CLIENT_DIR));
 
   app.use((req, res) => {
     res.status(404).json({ error: 'Not found' });
