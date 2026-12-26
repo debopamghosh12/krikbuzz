@@ -104,8 +104,9 @@ async function showCommentary(ai) {
   // One ball of each kind first, so that rare events are among them.
   const kindOf = (b) => JSON.stringify([b.batter_runs, b.extras, b.wicket?.kind]);
   const different = balls.filter((ball, i) => balls.findIndex((b) => kindOf(b) === kindOf(ball)) === i);
-  const chosen = different.slice(0, 12).map((ball) => ({ facts: factsOf(ball) }));
-  const lines = await askForLines(ai, chosen, teams.flatMap((team) => team.players));
+  const players = teams.flatMap((team) => team.players);
+  const chosen = different.slice(0, 12).map((ball) => ({ facts: factsOf(ball), players }));
+  const lines = await askForLines(ai, chosen);
   if (!lines) return report(false, 'no answer');
   for (const { ball, text, valid } of lines) {
     console.log(`  ${valid ? 'accepted' : 'REJECTED'} ${text}\n           facts: ${templateLine(ball.facts)}`);

@@ -1,16 +1,35 @@
 // All SQL for matches, runs and balls. `db` is a pool or a single client.
 import { replay } from '../engine/match.js';
 
+// Returns { id, teams, default_teams, last_seq, oldest_seq }, or null. teams are
+// those of the current run, both with their players. default_teams are the
+// match's own, for runs without a copy (see migration 009).
 export async function findMatch(db, matchId) {
   if (matchId.includes('\0')) return null; // Postgres text cannot hold this character
   const { rows } = await db.query(
-    `SELECT id, teams, last_seq,
+    `SELECT id, COALESCE(run.teams, matches.teams) AS teams, matches.teams AS default_teams, last_seq,
             COALESCE((SELECT min(seq) FROM balls WHERE match_id = matches.id), last_seq + 1)
               AS oldest_seq
-     FROM matches WHERE id = $1`,
+     FROM matches LEFT JOIN LATERAL (
+       SELECT teams FROM match_runs
+       WHERE match_id = matches.id AND start_seq <= last_seq ORDER BY run_id DESC LIMIT 1
+     ) AS run ON true
+     WHERE id = $1`,
     [matchId],
   );
   return rows[0] ?? null;
+}
+
+// The teams of any run. Work that is done after the ball must use this, because
+// the match may have moved on to a run with other teams.
+export async function getRunTeams(db, matchId, runId) {
+  const { rows } = await db.query(
+    `SELECT COALESCE(run.teams, matches.teams) AS teams
+     FROM matches JOIN match_runs run ON run.match_id = matches.id
+     WHERE matches.id = $1 AND run.run_id = $2`,
+    [matchId, runId],
+  );
+  return rows[0].teams;
 }
 
 export async function listMatchIds(db) {
@@ -20,8 +39,9 @@ export async function listMatchIds(db) {
 
 // Rebuilds the current run by replaying its balls. A new ball may be stored
 // while we read, so everything is limited to the last_seq we started from.
-// Returns { id, teams, last_seq, run, state }; run is null before the first ball.
-export async function loadMatch(db, { id, teams, last_seq }) {
+// `match` is what findMatch returns.
+// Returns { id, teams, default_teams, last_seq, run, state }; run is null before the first ball.
+export async function loadMatch(db, { id, teams, default_teams, last_seq }) {
   const runs = await db.query(
     `SELECT run_id, script_id, start_seq FROM match_runs
      WHERE match_id = $1 AND start_seq <= $2 ORDER BY run_id DESC LIMIT 1`,
@@ -33,7 +53,7 @@ export async function loadMatch(db, { id, teams, last_seq }) {
     [id, run ? run.start_seq : 1, last_seq],
   );
   const state = replay(balls.rows.map((row) => row.delivery), teams);
-  return { id, teams, last_seq, run, state };
+  return { id, teams, default_teams, last_seq, run, state };
 }
 
 // limit: at most this many balls, or null for all of them.
@@ -62,8 +82,8 @@ const SAVE_BALL = `
   WITH next_seq AS (
     UPDATE matches SET last_seq = $2 WHERE id = $1 AND last_seq = $2 - 1 RETURNING last_seq
   ), new_run AS (
-    INSERT INTO match_runs (match_id, run_id, script_id, start_seq)
-    SELECT $1, $3, $4, $2 FROM next_seq WHERE $5::int = $2
+    INSERT INTO match_runs (match_id, run_id, script_id, start_seq, teams)
+    SELECT $1, $3, $4, $2, $11::jsonb FROM next_seq WHERE $5::int = $2
   ), run_result AS (
     UPDATE match_runs SET result = $10 FROM next_seq
     WHERE match_id = $1 AND run_id = $3 AND $10::jsonb IS NOT NULL
@@ -82,6 +102,7 @@ export async function saveBall(client, { matchId, seq, run, delivery, outcome, r
   const { rows } = await client.query(SAVE_BALL, [
     matchId, seq, run.run_id, run.script_id, run.start_seq,
     outcome.innings, outcome.over, delivery, outcome, result,
+    run.teams ? JSON.stringify(run.teams) : null, // only read with the run's first ball
   ]);
   if (rows.length === 0) {
     throw new Error(`Could not store ball ${seq}: the last ball in the database is not ${seq - 1}`);

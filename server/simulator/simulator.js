@@ -25,7 +25,10 @@ const WARNING_MS = 150; // how long before a ball 'ball_soon' comes
 // same position, comes after every ball in the same way. 'lock_lost' says that
 // another server may be bowling now. 'ball_soon' comes shortly before each ball,
 // so that other work can make room for it.
-export function createSimulator({ databaseUrl, pool, events, tickMs, matchId = 'demo' }) {
+// teamVariety: see withActiveRun.
+export function createSimulator({
+  databaseUrl, pool, events, tickMs, matchId = 'demo', teamVariety = true,
+}) {
   let stopped = false;
   let wakeUp = () => {}; // ends the current sleep early
   const extraBalls = []; // requests from bowlNow: { count, balls, resolve }
@@ -122,7 +125,7 @@ export function createSimulator({ databaseUrl, pool, events, tickMs, matchId = '
   }
 
   async function bowl() {
-    const active = withActiveRun(match);
+    const active = withActiveRun(match, teamVariety);
     const { run_id, script_id, start_seq } = active.run;
     const position = match.last_seq + 1 - start_seq;
     const delivery = nextDelivery(active.state, SCRIPT_SEEDS[script_id - 1], position);

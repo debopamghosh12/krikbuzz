@@ -2,19 +2,25 @@
 import { saveBall } from '../db/store.js';
 import { applyBall, createMatch } from '../engine/match.js';
 import { currentOver } from '../engine/views.js';
+import { teamsOfScript } from './fixtures.js';
 import { SCRIPT_SEEDS } from './script.js';
 
 // Returns the match unchanged while its run is in progress. Before the first
 // ball, or after a result, returns it with the next run ready to start.
 // Nothing is stored until that run's first ball is.
-export function withActiveRun(match) {
+// teamVariety: whether a new run gets the teams of its script. Without it, the
+// run gets the match's own teams. A run in progress always keeps its teams.
+export function withActiveRun(match, teamVariety) {
   if (match.run && !match.state.result) return match;
   const run_id = match.run ? match.run.run_id + 1 : 1;
   const script_id = match.run ? (match.run.script_id % SCRIPT_SEEDS.length) + 1 : 1;
+  const runTeams = teamVariety ? teamsOfScript(script_id) : null; // null in the database too
+  const teams = runTeams ?? match.default_teams;
   return {
     ...match,
-    run: { run_id, script_id, start_seq: match.last_seq + 1 },
-    state: createMatch(match.teams),
+    teams,
+    run: { run_id, script_id, start_seq: match.last_seq + 1, teams: runTeams },
+    state: createMatch(teams),
   };
 }
 

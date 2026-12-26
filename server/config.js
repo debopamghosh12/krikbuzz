@@ -10,6 +10,12 @@ function positiveInt(env, name, fallback) {
   return value;
 }
 
+function onOrOff(env, name, fallback) {
+  const value = env[name] || fallback;
+  if (value !== 'on' && value !== 'off') throw new Error(`${name} must be "on" or "off", got "${value}"`);
+  return value === 'on';
+}
+
 export function loadConfig(env = process.env) {
   if (!env.DATABASE_URL) {
     throw new Error('DATABASE_URL is required: set it to a Postgres connection string');
@@ -25,6 +31,7 @@ export function loadConfig(env = process.env) {
     adminPassword: env.ADMIN_PASSWORD || null,
     wsPingIntervalMs: positiveInt(env, 'WS_PING_INTERVAL_MS', 30_000),
     ballIntervalMs: positiveInt(env, 'BALL_INTERVAL_MS', 2_500),
+    teamVariety: onOrOff(env, 'TEAM_VARIETY', 'on'),
     ai: loadAiConfig(env),
   };
 }

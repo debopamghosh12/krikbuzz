@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { createServer } from '../../server/server.js';
 import { buildScorecard } from '../../server/engine/match.js';
+import { teamsOfScript } from '../../server/simulator/fixtures.js';
 import { createMigratedDatabase } from '../helpers/db.js';
 import { lastSeq, oneTo, startSimulator, storedBalls, waitFor, waitForSeq } from '../helpers/simulators.js';
 import { SHORT_RUN, playBalls } from '../helpers/stored-match.js';
@@ -83,9 +84,8 @@ it('a new run deletes balls older than the 5 runs before it', async () => {
 
   const detail = await getJson('');
   expect(detail).toMatchObject({ run_id: 8, run_start_seq: 78, oldest_seq: 23 });
-  const { rows } = await db.pool.query('SELECT teams FROM matches');
   const current = balls.filter((b) => b.run_id === 8).map((b) => b.delivery);
-  expect(detail).toMatchObject(buildScorecard(current, rows[0].teams));
+  expect(detail).toMatchObject(buildScorecard(current, teamsOfScript(8)));
   expect((await getJson('/balls?since=0')).balls[0].seq).toBe(23);
   await server.close();
 });

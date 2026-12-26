@@ -13,7 +13,7 @@
 import {
   countFailures, findBallsWithoutLine, getCachedLines, getHopeless, saveAiLines, saveLines,
 } from '../db/commentary.js';
-import { findMatch } from '../db/store.js';
+import { getRunTeams } from '../db/store.js';
 import { PROMPT_VERSION, askForLines } from './ai-lines.js';
 import { factsOf, hashOf, templateLine } from './facts.js';
 
@@ -29,7 +29,7 @@ const MAX_QUEUE = 64;
 const BALLS_PER_PASS = 10;
 
 export function createCommentator({ pool, events, hub, ai, batchEveryMs = 40_000 }) {
-  let queue = []; // { match_id, seq, facts, hash, queuedAt }, oldest first
+  let queue = []; // { match_id, seq, facts, hash, players, queuedAt }, oldest first
   let work = Promise.resolve();
   let batchInFlight = false;
   let lastBatchAt = Date.now();
@@ -68,9 +68,13 @@ export function createCommentator({ pool, events, hub, ai, batchEveryMs = 40_000
     announce(match_id, await saveLines(pool, match_id, lines));
 
     const hopeless = await getHopeless(pool, hashes, MAX_ATTEMPTS);
+    const open = balls.filter(({ hash }) => !cached.has(hash) && !hopeless.has(hash));
+    if (open.length === 0) return;
+    // Each ball remembers who played: a batch may hold balls of two matches.
+    const teams = await getRunTeams(pool, match_id, position.run_id);
+    const players = teams.flatMap((team) => team.players);
     const queuedAt = Date.now();
-    queue.push(...balls.filter(({ hash }) => !cached.has(hash) && !hopeless.has(hash))
-      .map((ball) => ({ ...ball, queuedAt })));
+    queue.push(...open.map((ball) => ({ ...ball, players, queuedAt })));
     queue = queue.slice(-MAX_QUEUE); // drops the oldest
   }
 
@@ -89,8 +93,7 @@ export function createCommentator({ pool, events, hub, ai, batchEveryMs = 40_000
     try {
       const { match_id } = queue[0];
       const batch = queue.splice(0, BATCH_SIZE);
-      const { teams } = await findMatch(pool, match_id);
-      const answers = await askForLines(ai, batch, teams.flatMap((team) => team.players));
+      const answers = await askForLines(ai, batch);
       if (!answers || stopped) return;
       const lines = answers.filter((a) => a.valid)
         .map(({ ball: { seq, hash }, text }) => ({ seq, hash, text }));

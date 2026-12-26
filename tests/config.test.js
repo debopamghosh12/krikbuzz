@@ -13,6 +13,7 @@ describe('loadConfig', () => {
       adminPassword: null,
       wsPingIntervalMs: 30_000,
       ballIntervalMs: 2_500,
+      teamVariety: true,
       ai: {
         gemini: expect.objectContaining({ apiKey: null, perDay: 450 }),
         groq: expect.objectContaining({ apiKey: null, perDay: 90 }),
@@ -35,6 +36,12 @@ describe('loadConfig', () => {
     expect(config).toMatchObject({
       port: 8080, wsPingIntervalMs: 50, ballIntervalMs: 5, adminEmail: 'a@b.c',
     });
+  });
+
+  it('TEAM_VARIETY is on or off, nothing else', () => {
+    expect(loadConfig({ ...REQUIRED, TEAM_VARIETY: 'off' }).teamVariety).toBe(false);
+    expect(loadConfig({ ...REQUIRED, TEAM_VARIETY: '' }).teamVariety).toBe(true);
+    expect(() => loadConfig({ ...REQUIRED, TEAM_VARIETY: 'false' })).toThrow('TEAM_VARIETY must be');
   });
 
   it('rejects a port that is not a positive integer', () => {

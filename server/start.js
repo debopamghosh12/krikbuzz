@@ -27,6 +27,7 @@ async function main() {
     pool,
     events,
     tickMs: config.ballIntervalMs,
+    teamVariety: config.teamVariety,
   });
   const server = createServer(config, pool, events, simulator);
   const port = await server.listen(config.port);

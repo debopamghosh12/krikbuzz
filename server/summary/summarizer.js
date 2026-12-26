@@ -8,7 +8,7 @@
 import { MAX_ATTEMPTS } from '../commentary/commentator.js';
 import { hashOf } from '../commentary/facts.js';
 import { cacheLines, countFailures, getCachedLines, getHopeless } from '../db/commentary.js';
-import { findMatch } from '../db/store.js';
+import { getRunTeams } from '../db/store.js';
 import { getRunBalls, replaceSummary, saveSummary } from '../db/summaries.js';
 import { replay } from '../engine/match.js';
 import { matchView } from '../engine/views.js';
@@ -42,7 +42,7 @@ export function createSummarizer({ pool, events, hub, ai }) {
   }
 
   async function summarize(matchId, runId, number) {
-    const { teams } = await findMatch(pool, matchId);
+    const teams = await getRunTeams(pool, matchId, runId);
     const balls = await getRunBalls(pool, matchId, runId);
     const { scorecard, result, target } = matchView(replay(balls.map((b) => b.delivery), teams));
     const innings = scorecard.innings[number - 1];

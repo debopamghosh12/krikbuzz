@@ -45,9 +45,9 @@ export function checkLines(answer) {
   return Array.isArray(lines) && lines.every(isLine) ? lines : null;
 }
 
-// balls: [{ facts, ... }]. Returns [{ ball, text, valid }] for the lines that
+// balls: [{ facts, players, ... }], players: both teams of that ball's match. Returns [{ ball, text, valid }] for the lines that
 // came back, or null if the AI did not answer.
-export async function askForLines(ai, balls, players) {
+export async function askForLines(ai, balls) {
   const lines = await ai.ask('commentary', {
     system: SYSTEM,
     input: { balls: balls.map(({ facts }, id) => ({ id, ...facts })) },
@@ -57,6 +57,6 @@ export async function askForLines(ai, balls, players) {
   });
   return lines && balls.flatMap((ball, id) => {
     const text = lines.find((line) => line.id === id)?.text.trim();
-    return text === undefined ? [] : [{ ball, text, valid: isLineValid(text, ball.facts, players) }];
+    return text === undefined ? [] : [{ ball, text, valid: isLineValid(text, ball.facts, ball.players) }];
   });
 }

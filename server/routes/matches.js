@@ -14,13 +14,13 @@ export function createMatchRoutes({ pool, jwtSecret, simulator, getDetail }) {
   router.get('/', async (req, res) => {
     const ids = await listMatchIds(pool);
     const details = await Promise.all(ids.map(getDetail));
-    res.json({ matches: details.map(listItem) });
+    res.json({ matches: details.map(({ detail }) => listItem(detail)) });
   });
 
   router.get('/:id', async (req, res) => {
-    const detail = await getDetail(req.params.id);
-    if (!detail) return res.status(404).json({ error: 'Unknown match' });
-    res.json(detail);
+    const found = await getDetail(req.params.id);
+    if (!found) return res.status(404).json({ error: 'Unknown match' });
+    res.json(found.detail);
   });
 
   router.get('/:id/balls', async (req, res) => {

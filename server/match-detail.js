@@ -2,9 +2,10 @@
 import { findMatch, loadMatch } from './db/store.js';
 import { matchView } from './engine/views.js';
 
-// Returns getDetail(matchId), which resolves with null for an unknown match.
+// Returns getDetail(matchId). It resolves with { detail, teams }: the teams have
+// their players and are those of the same moment. Null for an unknown match.
 export function createDetailReader(pool) {
-  const cache = new Map(); // match id -> { last_seq, detail: a promise }
+  const cache = new Map(); // match id -> { last_seq, loaded: a promise }
 
   // Replaying a run costs CPU, so do it once per new ball however many people
   // ask. Caching the promise lets requests that arrive together share the work.
@@ -14,15 +15,16 @@ export function createDetailReader(pool) {
 
     let cached = cache.get(matchId);
     if (cached?.last_seq !== match.last_seq) {
-      cached = { last_seq: match.last_seq, detail: loadMatch(pool, match).then(detailView) };
+      cached = { last_seq: match.last_seq, loaded: loadMatch(pool, match).then(detailView) };
       cache.set(matchId, cached);
       const entry = cached;
-      entry.detail.catch(() => {
+      entry.loaded.catch(() => {
         if (cache.get(matchId) === entry) cache.delete(matchId); // so the next request retries
       });
     }
     // Old balls are deleted between balls too, so oldest_seq is never cached.
-    return { ...(await cached.detail), oldest_seq: match.oldest_seq };
+    const detail = { ...(await cached.loaded), oldest_seq: match.oldest_seq };
+    return { detail, teams: match.teams };
   };
 }
 
