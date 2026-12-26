@@ -1,7 +1,12 @@
-// The scoreboard at the top, made like the ones at a ground: numbers on plates.
-// Every row is there from the start and keeps its height, so nothing jumps.
+// The top of the page: a flood of the batting team's colour with the score on
+// it. When it has scrolled away, a slim bar keeps the score in view. The slim
+// bar lies over the page, so showing it moves nothing.
+// Every row has a fixed height from the start, so nothing jumps.
 import { useEffect, useRef, useState } from 'react';
+import Badge from './Badge.jsx';
+import BigMoment, { useBigMoment } from './BigMoment.jsx';
 import { ballLabel, chaseOf, count, eventOf, groupByOver } from './matchState.js';
+import { lookOf, themeOf } from './teams.js';
 
 const STATUS_TEXT = {
   connecting: 'Connecting',
@@ -10,44 +15,123 @@ const STATUS_TEXT = {
   offline: 'Offline',
   error: 'Disconnected',
 };
-const EVENT_TEXT = { four: 'Four', six: 'Six', wicket: 'Wicket' };
-const EVENT_MS = 1_800;
 
 // match and balls are undefined while loading. updatedAt: when the score was new.
-export default function Board({ match, balls = [], status, updatedAt }) {
-  const event = useBigEvent(balls.at(-1));
+// header: the top bar, which lies on the same flood.
+export default function Board({ match: newest, balls = [], freshSeq, status, updatedAt, header }) {
+  const moment = useBigMoment(balls.at(-1), freshSeq);
+  const match = useHeld(newest, moment !== null);
+  const wipe = useWipe(match);
+  const scoreRow = useRef(null);
+  const isSlim = useScrolledAway(scoreRow);
+
   const score = match?.score;
   const innings = match?.scorecard.innings[match.innings - 1];
+  const batting = match?.batting_team;
+  const other = match?.teams.find((team) => team !== batting);
+  const statusText = status === 'offline' && updatedAt
+    ? `Offline, last updated at ${timeText(updatedAt)}` : STATUS_TEXT[status];
+
   return (
-    <section className={`board ${status}`} aria-label="Scoreboard">
-      <div className="board-inner">
-        <p className="teams">{match ? match.teams.join(' v ') : 'Loading the match…'}</p>
-        <p className={`status ${status}`} role="status">
-          {STATUS_TEXT[status]}
-          {status === 'offline' && updatedAt && `, last updated at ${timeText(updatedAt)}`}
-        </p>
+    <>
+      <div className="stage themed" style={themeOf(batting)}>
+        <Floodlights team={batting} />
+        {header}
+        <section className="board" aria-label="Scoreboard">
+          <div className="teams">
+            <Badge team={batting} solid />
+            <p>
+              <b>{batting ?? 'Loading the match…'}</b>
+              {other && <span>v <Badge team={other} /> {other}</span>}
+            </p>
+          </div>
+          <p className={`status ${status}`} role="status">{statusText}</p>
 
-        <p className="score">
-          <span className="visually-hidden">
-            {score && `${match.batting_team} ${score.runs} for ${score.wickets} after ${score.overs} overs`}
-          </span>
-          <Plates text={score ? `${score.runs}/${score.wickets}` : '–/–'} />
-          <span className="overs" aria-hidden="true">{score?.overs ?? '–'}<small> ov</small></span>
-        </p>
-        <p className="rates">
-          <span>Run rate <b>{score ? score.run_rate.toFixed(2) : '–'}</b></span>
-          <span>Target <b>{match?.target ?? '–'}</b></span>
-        </p>
-        {event && <p className={`event ${event}`} aria-hidden="true">{EVENT_TEXT[event]}</p>}
+          <p className={`score ${moment?.kind ?? ''}`} ref={scoreRow}>
+            <span className="visually-hidden">
+              {score && `${batting} ${score.runs} for ${score.wickets} after ${score.overs} overs`}
+            </span>
+            <Numerals score={score} />
+            <span className="overs" aria-hidden="true">{score?.overs ?? '–'}<small>overs</small></span>
+          </p>
+          <Rates match={match} />
+          <p className={`situation ${match?.result ? 'result' : ''}`}>{match && situation(match)}</p>
 
-        <p className="situation">{match && situation(match)}</p>
-        {match?.result && status !== 'offline'
-          ? <p className="batters next-match">Next match starting</p>
-          : <Batters innings={innings} />}
-        <Bowler innings={innings} />
-        <ThisOver balls={balls} />
+          {match?.result && status !== 'offline'
+            ? <p className="batters next-match">Next match starting</p>
+            : <Batters innings={innings} />}
+          <Bowler innings={innings} />
+          <ThisOver match={match} balls={balls} />
+          {moment && <BigMoment key={moment.seq} kind={moment.kind} />}
+        </section>
+        {wipe && (
+          <div className="wipe" key={wipe.scene} style={themeOf(wipe.team)} aria-hidden="true">
+            <Badge team={wipe.team} solid />
+          </div>
+        )}
       </div>
-    </section>
+
+      {/* A copy for the eyes only: screen readers have the scoreboard. */}
+      <div className={`slim-bar themed ${isSlim ? 'shown' : ''}`} style={themeOf(batting)} aria-hidden="true">
+        <Badge team={batting} solid />
+        <b>{score ? `${score.runs}/${score.wickets}` : '–'}</b>
+        <span>{score?.overs ?? '–'} ov</span>
+        {moment
+          ? <span className={`tag-event ${moment.kind}`}>{moment.kind}</span>
+          : <span className="slim-situation">{match && situation(match)}</span>}
+        <span className={`status ${status}`}>{STATUS_TEXT[status]}</span>
+      </div>
+    </>
+  );
+}
+
+const sceneOf = (match) => match && `${match.run_id}-${match.innings}`;
+
+// The last ball of an innings can be a big one, and the next innings opens at
+// once. Then the old innings stays until the moment is over.
+function useHeld(newest, isBusy) {
+  const [held, setHeld] = useState(newest);
+  const show = isBusy && held && sceneOf(held) !== sceneOf(newest) ? held : newest;
+  if (show !== held) setHeld(show);
+  return show;
+}
+
+// { scene, team } of the innings that has just ended: its colour leaves the
+// screen sideways and uncovers the new one. null before the first change.
+function useWipe(match) {
+  const scene = sceneOf(match);
+  const [now, setNow] = useState({ scene, team: match?.batting_team, wipe: null });
+  if (scene !== now.scene) {
+    setNow({ scene, team: match?.batting_team, wipe: now.scene ? { scene, team: now.team } : null });
+  }
+  return now.wipe;
+}
+
+function useScrolledAway(ref) {
+  const [isAway, setIsAway] = useState(false);
+  useEffect(() => {
+    const observer = new IntersectionObserver(([entry]) => {
+      setIsAway(!entry.isIntersecting && entry.boundingClientRect.top < 0);
+    }, { rootMargin: '-48px 0px 0px' }); // the height of the slim bar
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, [ref]);
+  return isAway;
+}
+
+// Beams from the two top corners and a big faint badge, cropped by the edge.
+function Floodlights({ team }) {
+  return (
+    <div className="floodlights" aria-hidden="true">
+      <svg className="beams" viewBox="0 0 100 100" preserveAspectRatio="none">
+        <linearGradient id="beam" x2="0" y2="1">
+          <stop className="beam-start" />
+          <stop className="beam-end" offset="1" />
+        </linearGradient>
+        <path fill="url(#beam)" d="M4 0H7L46 100H14ZM9 0H12L84 100H56ZM96 0H93L54 100H86ZM91 0H88L16 100H44Z" />
+      </svg>
+      <svg className="big-badge" viewBox="0 0 48 48"><path d={lookOf(team).badge} /></svg>
+    </div>
   );
 }
 
@@ -62,20 +146,35 @@ function timeText(iso) {
 function situation(match) {
   if (match.result) return match.result.text;
   const chase = chaseOf(match);
-  if (!chase) return `${match.batting_team} batting first`;
-  if (chase.runs === 0) return `${match.batting_team} reached the target`;
-  const rate = chase.balls > 0 ? ` · ${((chase.runs * 6) / chase.balls).toFixed(2)} an over` : '';
-  return `Need ${count(chase.runs, 'run')} from ${count(chase.balls, 'ball')}${rate}`;
+  if (!chase) return 'Batting first';
+  if (chase.runs === 0) return 'Target reached';
+  return `Need ${count(chase.runs, 'run')} from ${count(chase.balls, 'ball')}`;
 }
 
-// The key contains the number, so a plate that changes is new, and flips in.
-// "200/10" gets narrower plates, to fit on a small phone.
-function Plates({ text }) {
+function Rates({ match }) {
+  const chase = match && !match.result ? chaseOf(match) : null;
+  const required = chase?.balls > 0 ? ((chase.runs * 6) / chase.balls).toFixed(2) : null;
   return (
-    <span className={text.length > 5 ? 'plates long' : 'plates'} aria-hidden="true">
-      {[...text].map((character, i) => (
-        <span key={`${i}${character}`} className={character === '/' ? 'slash' : 'plate'}>{character}</span>
-      ))}
+    <p className="rates">
+      <span>Run rate <b>{match ? match.score.run_rate.toFixed(2) : '–'}</b></span>
+      <span>Target <b>{match?.target ?? '–'}</b></span>
+      {required && <span>Required <b>{required}</b></span>}
+    </p>
+  );
+}
+
+// The key contains the number, so a numeral that changes is new, and moves in.
+// "200/10" is set smaller, to fit on a small phone.
+function Numerals({ score }) {
+  const runs = String(score?.runs ?? '–');
+  const wickets = String(score?.wickets ?? '–');
+  const numerals = (text) => [...text].map((character, i) => (
+    <span key={`${i}${character}`}>{character}</span>
+  ));
+  return (
+    <span className={runs.length + wickets.length > 4 ? 'numerals long' : 'numerals'} aria-hidden="true">
+      {numerals(runs)}
+      <span className="wickets"><i />{numerals(wickets)}</span>
     </span>
   );
 }
@@ -115,36 +214,22 @@ function Bowler({ innings }) {
   );
 }
 
-function ThisOver({ balls }) {
-  const over = groupByOver(balls)[0];
+function ThisOver({ match, balls }) {
+  const latest = groupByOver(balls)[0];
+  // Between two innings the latest over still belongs to the other team.
+  const over = latest?.inningsKey === sceneOf(match) ? latest : null;
   const bowled = over ? [...over.balls].reverse() : [];
   const left = Math.max(0, 6 - bowled.filter((ball) => ball.is_legal).length);
   const slots = [...bowled, ...Array(left).fill(null)];
   return (
     <div className="this-over">
-      <p>{over ? `Over ${over.over}` : 'Over –'}</p>
+      <p>Over {over?.over ?? match?.over ?? '–'}</p>
       <ol aria-label="Balls of this over">
         {/* Slots stay where they are, and a ball fills the next one. */}
         {slots.map((ball, i) => (ball
-          ? <li key={i} className={`chip ${eventOf(ball) ?? ''}`}>{ballLabel(ball)}</li>
+          ? <li key={i} className={`chip ${eventOf(ball) ?? ''}`} data-length={ballLabel(ball).length}>{ballLabel(ball)}</li>
           : <li key={i} className="chip waiting" aria-hidden="true" />))}
       </ol>
     </div>
   );
-}
-
-// 'four', 'six' or 'wicket' for a moment after such a ball, otherwise null.
-function useBigEvent(ball) {
-  const [event, setEvent] = useState(null);
-  const lastSeq = useRef(null);
-  useEffect(() => {
-    if (!ball) return undefined;
-    const isNew = lastSeq.current !== null && ball.seq !== lastSeq.current;
-    lastSeq.current = ball.seq;
-    if (!isNew) return undefined; // the page has just opened
-    setEvent(eventOf(ball));
-    const timer = setTimeout(() => setEvent(null), EVENT_MS);
-    return () => clearTimeout(timer);
-  }, [ball]);
-  return event;
 }

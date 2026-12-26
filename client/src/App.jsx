@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Ask from './Ask.jsx';
 import Board from './Board.jsx';
 import Chat from './Chat.jsx';
@@ -9,12 +9,14 @@ import Predictions from './Predictions.jsx';
 import Scorecard from './Scorecard.jsx';
 import { Panel, TabList } from './Tabs.jsx';
 import { count } from './matchState.js';
+import { lookOf, themeOf } from './teams.js';
 import { useCommentary } from './useCommentary.js';
 import { useLiveMatch } from './useLiveMatch.js';
 import { useMediaQuery } from './useMediaQuery.js';
 import { useSummaries } from './useSummaries.js';
 import { useSession } from './useSession.js';
 
+const SLIM_BAR_PX = 48;
 const TABS = [
   { id: 'live', name: 'Live' },
   { id: 'scorecard', name: 'Scorecard' },
@@ -24,12 +26,12 @@ const TABS = [
 ];
 
 export default function App() {
-  const { data, status, problem, news, overResult, subscribe } = useLiveMatch('demo');
+  const { data, status, problem, freshSeq, news, overResult, subscribe } = useLiveMatch('demo');
   const session = useSession();
   const { user, notice, logOut } = session;
   const [loginMode, setLoginMode] = useState(null); // null, 'login' or 'signup'
   const [tab, setTab] = useState('live');
-  const topBar = useRef(null);
+  const layout = useRef(null);
   const lines = useCommentary({
     matchId: 'demo', balls: data?.balls ?? [], isLive: status === 'live', subscribe,
   });
@@ -43,10 +45,16 @@ export default function App() {
   const online = status === 'connecting' || status === 'live';
   const logIn = () => setLoginMode('login');
 
+  // The whole page wears the colours of the team that is batting.
+  const batting = data?.match.batting_team;
+  useEffect(() => {
+    document.querySelector('meta[name="theme-color"]').content = lookOf(batting).base;
+  }, [batting]);
+
   function select(id) {
     setTab(id);
-    // Start at the top of the new section, right under the scoreboard.
-    window.scrollTo(0, Math.min(window.scrollY, topBar.current.offsetHeight));
+    // Start at the top of the new section, right under the slim scoreboard.
+    window.scrollTo(0, Math.min(window.scrollY, layout.current.offsetTop - SLIM_BAR_PX));
   }
 
   // Every section stays mounted, so a half-written message is not lost.
@@ -55,35 +63,39 @@ export default function App() {
       {data ? content(data) : <p className="empty">{problem ?? 'Loading the match…'}</p>}
     </Panel>
   );
-  const feed = ({ balls, savedAt }) => (savedAt
+  const feed = ({ match, balls, savedAt }) => (savedAt
     ? <p className="empty">The live feed comes back when you are online. Until then, the last scorecard is under Scorecard.</p>
-    : <LiveFeed balls={balls} lines={lines} summaries={summaries} />);
+    : <LiveFeed match={match} balls={balls} lines={lines} summaries={summaries} />);
+
+  const header = (
+    <header className="top-bar">
+      <h1>Krikbuzz Live</h1>
+      {user ? (
+        <p>
+          <span className="user-name">{user.name}</span>
+          <button type="button" className="quiet" onClick={logOut}>Log out</button>
+        </p>
+      ) : (
+        <p>
+          <button type="button" className="quiet" onClick={logIn}>Log in</button>
+          <button type="button" className="quiet" onClick={() => setLoginMode('signup')}>Sign up</button>
+        </p>
+      )}
+    </header>
+  );
 
   return (
-    <>
-      <header className="top-bar" ref={topBar}>
-        <h1>Krikbuzz Live</h1>
-        {user ? (
-          <p>
-            <span className="user-name">{user.name}</span>
-            <button type="button" className="quiet" onClick={logOut}>Log out</button>
-          </p>
-        ) : (
-          <p>
-            <button type="button" className="quiet" onClick={logIn}>Log in</button>
-            <button type="button" className="quiet" onClick={() => setLoginMode('signup')}>Sign up</button>
-          </p>
-        )}
-      </header>
-      {notice && <p className="notice" role="alert">{notice}</p>}
-      {data && problem && <p className="notice" role="alert">{problem}</p>}
-
+    <div className="themed" style={themeOf(batting)}>
       <Board
         match={data?.match}
         balls={data?.balls}
+        freshSeq={freshSeq}
         status={status}
         updatedAt={data?.savedAt ?? data?.balls.at(-1)?.created_at}
+        header={header}
       />
+      {notice && <p className="notice" role="alert">{notice}</p>}
+      {data && problem && <p className="notice" role="alert">{problem}</p>}
       {/* Screen readers announce changes in here: wickets and over results.
           The scoreboard does the same for the connection. Nothing else. */}
       <p className="visually-hidden" role="status">{news}</p>
@@ -91,7 +103,7 @@ export default function App() {
         {overResult && `Over ${overResult.over} is complete: ${count(overResult.runs, 'run')}.`}
       </p>
 
-      <main className="layout">
+      <main className="layout" ref={layout}>
         {isWide && (
           <section className="panel live" aria-label="Live, ball by ball">
             {data ? feed(data) : <p className="empty">{problem ?? 'Loading the match…'}</p>}
@@ -135,6 +147,6 @@ export default function App() {
           onClose={() => setLoginMode(null)}
         />
       )}
-    </>
+    </div>
   );
 }

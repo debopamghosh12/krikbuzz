@@ -1,7 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.jsx';
-import '@fontsource/teko/latin-600.css';
+import '@fontsource/big-shoulders-display/latin-900.css';
 import './styles.css';
 
 // Makes the page work offline, see public/sw.js. Not while developing.

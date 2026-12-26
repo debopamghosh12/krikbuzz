@@ -1,33 +1,23 @@
-/* Mobile first. The scoreboard is a dark peacock-blue board in both themes;
-   marigold, blue and leather red mean six, four and wicket everywhere. */
+/* Mobile first. The page is neutral, ink or warm white. All colour comes from
+   the team that is batting: teams.js gives its variables to every element with
+   the class "themed". */
 :root {
   color-scheme: light dark;
 
-  --page: #eaf1f1;
+  --page: #faf7f2;
   --card: #fff;
-  --ink: #0c2429;
-  --soft: #44595d;
-  --line: #c3d2d3;
-  --accent: #0a5c66;
-  --on-accent: #fff;
-  --error: #a8112a;
+  --ink: #0c0d12;
+  --soft: #5b5a60;
+  --line: #e2dcd2;
+  --strip: #ece6db;
+  --error: #b3122b;
   --good: #0b6240;
-  --own: #d8ecec;
+  --own: #f1ece3;
+  --wicket: #d0112b;
 
-  --board: #06363d;
-  --board-deep: #04262b;
-  --board-ink: #f3f8f4;
-  --board-soft: #a9cbcb;
-  --board-line: #24565d;
-  --plate-ink: #fff6dc;
-
-  --four: #1d5fc4;
-  --six: #ffb81c;
-  --six-ink: #2b1c00;
-  --wicket: #c4162a;
-
-  --numbers: Teko, 'Arial Narrow', sans-serif;
+  --display: 'Big Shoulders Display', 'Arial Narrow', sans-serif;
   --tabs-height: 3.5rem;
+  --slim-height: 3rem;
 
   font-family: system-ui, sans-serif;
   line-height: 1.45;
@@ -35,18 +25,25 @@
   background: var(--page);
 }
 
+.themed {
+  --link: var(--link-light);
+}
+
 @media (prefers-color-scheme: dark) {
   :root {
-    --page: #07181c;
-    --card: #0e272c;
-    --ink: #e4efee;
-    --soft: #a3bcbd;
-    --line: #25464c;
-    --accent: #6fd3d8;
-    --on-accent: #04262b;
+    --page: #0c0d12;
+    --card: #15171e;
+    --ink: #f4f1eb;
+    --soft: #abacb7;
+    --line: #2b2e39;
+    --strip: #20232d;
     --error: #ff9ba6;
     --good: #7fdcae;
-    --own: #143f46;
+    --own: #20232d;
+  }
+
+  .themed {
+    --link: var(--link-dark);
   }
 }
 
@@ -108,9 +105,9 @@ select {
 
 button {
   font-weight: 600;
-  color: var(--on-accent);
-  background: var(--accent);
-  border: 1px solid var(--accent);
+  color: var(--on);
+  background: var(--flood);
+  border: 1px solid var(--link);
   cursor: pointer;
 }
 
@@ -118,7 +115,7 @@ button.quiet,
 .examples button,
 .switch button,
 .buckets button {
-  color: var(--accent);
+  color: var(--link);
   background: transparent;
 }
 
@@ -152,7 +149,7 @@ input {
 }
 
 :focus-visible {
-  outline: 3px solid var(--accent);
+  outline: 3px solid var(--link);
   outline-offset: 2px;
 }
 
@@ -188,22 +185,31 @@ input {
   color: var(--error);
 }
 
-/* ---- Top bar ---- */
+/* ---- The flood: top bar and scoreboard ---- */
+
+.stage {
+  --link: var(--on); /* focus rings and buttons, when they lie on the flood */
+  position: relative;
+  overflow: clip;
+  color: var(--on);
+  background: var(--base);
+}
 
 .top-bar {
+  position: relative;
   display: flex;
   gap: 0.5rem;
   align-items: center;
   justify-content: space-between;
-  min-height: 3.25rem;
-  max-width: 76rem;
+  height: 3rem;
+  max-width: 82rem;
   margin: 0 auto;
-  padding: 0 0.25rem 0 0.75rem;
+  padding: 0 0.375rem 0 1rem;
 }
 
 h1 {
   flex: none;
-  font: 600 1.625rem/1 var(--numbers);
+  font: 900 1.375rem/1 var(--display);
 }
 
 .top-bar p {
@@ -215,6 +221,7 @@ h1 {
 .top-bar button {
   flex: none;
   padding: 0 0.625rem;
+  font-size: 0.9375rem;
   border-color: transparent;
 }
 
@@ -224,165 +231,192 @@ h1 {
   white-space: nowrap;
 }
 
-/* ---- Scoreboard ---- */
-
-.board {
-  position: sticky;
-  z-index: 2;
-  top: 0;
-  color: var(--board-ink);
-  background: var(--board);
+/* The beams only bring the darker base up to the full colour of the team, so
+   the text keeps its contrast everywhere. */
+.floodlights,
+.floodlights svg {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
 }
 
-.board-inner {
+.beams {
+  width: 100%;
+  height: 100%;
+}
+
+.beam-start {
+  stop-color: var(--glow);
+}
+
+.beam-end {
+  stop-color: var(--glow);
+  stop-opacity: 0.25;
+}
+
+.floodlights .big-badge {
+  inset: auto -18% -22% auto;
+  width: 78%;
+  max-width: 34rem;
+  overflow: visible;
+  fill: var(--shade);
+}
+
+.board {
   position: relative;
   display: grid;
   grid-template:
-    'teams teams teams' 1.5rem
-    'score score rates' 3.25rem
-    'situation situation situation' 1.5rem
-    'batters batters bowler' 2.75rem
-    'over over over' 2.25rem / 1fr auto auto;
+    'teams status' 2.75rem
+    'score score' 6.25rem
+    'rates rates' 1.5rem
+    'situation situation' 1.875rem
+    'batters bowler' 3rem
+    'over over' 2.5rem / 1fr auto;
   gap: 0.25rem 0.75rem;
-  max-width: 76rem;
+  max-width: 82rem;
   margin: 0 auto;
-  padding: 0.5rem 0.75rem 0.625rem;
+  padding: 0 1rem 0.875rem;
   font-size: 0.875rem;
+}
+
+.board > * {
+  min-width: 0;
 }
 
 .board b {
   font-variant-numeric: tabular-nums;
 }
 
+.badge {
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+  font: 900 1.125rem/1 var(--display);
+}
+
 .teams {
   grid-area: teams;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--board-soft);
-}
-
-.status {
-  position: absolute; /* its text can get long, which must not move the rest */
-  top: 0.5rem;
-  right: 0.75rem;
-  padding: 0 0.5rem;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  border: 1px solid var(--board-soft);
-  border-radius: 0.25rem;
-}
-
-.status.live {
-  color: var(--six-ink);
-  background: var(--six);
-  border-color: var(--six);
-}
-
-.board.offline .teams {
-  max-width: calc(100% - 14.5rem);
-}
-
-/* On a phone, "Offline, last updated at ..." gets a line of its own, because
-   the names of both teams do not fit beside it. */
-@media (max-width: 39.99rem) {
-  .board.offline .board-inner {
-    padding-top: 2.25rem;
-  }
-
-  .board.offline .teams {
-    max-width: none;
-  }
-}
-
-.score {
-  grid-area: score;
   display: flex;
   gap: 0.625rem;
   align-items: center;
-  font: 600 2.875rem/1 var(--numbers);
 }
 
-.plates {
+.teams p {
+  min-width: 0;
+}
+
+.teams b {
+  display: block;
+  font: 900 1.375rem/1.1 var(--display);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.teams span {
   display: flex;
-  gap: 2px;
-  perspective: 12rem;
+  gap: 0.3125rem;
+  align-items: center;
+  line-height: 1.25rem;
+  white-space: nowrap;
 }
 
-/* A tin number plate with a fold across the middle. */
-.plate {
-  width: 1.8125rem;
-  height: 3rem;
-  padding-top: 0.25rem;
-  text-align: center;
-  color: var(--plate-ink);
-  background: linear-gradient(transparent 49%, var(--board) 49% 51%, transparent 51%) var(--board-deep);
-  border-radius: 0.25rem;
-  animation: flip 0.3s ease-out;
+.teams span .badge {
+  width: 1.125rem;
+  height: 1.125rem;
 }
 
-.long .plate {
-  width: 1.5rem;
+.status {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.2;
 }
 
-.slash {
-  padding: 0.25rem 0.125rem 0;
-  color: var(--board-soft);
+.status::before {
+  display: inline-block;
+  width: 0.5625rem;
+  height: 0.5625rem;
+  margin-right: 0.375rem;
+  content: '';
+  border: 2px solid currentcolor;
+  border-radius: 50%;
 }
 
-@keyframes flip {
+.status.live::before {
+  background: currentcolor;
+}
+
+.board .status {
+  grid-area: status;
+  align-self: center;
+  max-width: 6.75rem;
+  font-size: 0.75rem;
+  text-align: right;
+}
+
+.score {
+  z-index: 3; /* above a big moment */
+  grid-area: score;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  font: 900 7.25rem/0.86 var(--display);
+}
+
+.numerals {
+  display: flex;
+  letter-spacing: -0.015em;
+}
+
+.numerals.long {
+  font-size: 5.75rem;
+}
+
+.numerals span {
+  display: inline-block;
+}
+
+.numerals > span:not(.wickets),
+.wickets > span {
+  animation: tick 0.25s ease-out;
+}
+
+@keyframes tick {
   from {
-    transform: rotateX(-85deg);
+    opacity: 0.4;
+    transform: translateY(0.12em);
   }
 }
 
+.wickets {
+  color: var(--accent);
+}
+
+/* The slash: as tall as the numerals, so it never touches the rows around it. */
+.wickets i {
+  display: inline-block;
+  width: 0.1em;
+  height: 0.79em;
+  margin: 0 0.13em 0 0.12em;
+  background: currentcolor;
+  transform: skewX(-12deg);
+}
+
 .overs {
-  min-width: 3.75rem;
-  padding-top: 0.25rem;
-  font-size: 1.75rem;
+  font-size: 2.25rem;
+  line-height: 1;
+  text-align: right;
 }
 
 .overs small {
-  font-size: 1.125rem;
-  color: var(--board-soft);
+  display: block;
+  font: 600 0.8125rem/1.4 system-ui, sans-serif;
 }
 
 .rates {
   grid-area: rates;
-  display: grid;
-  align-content: center;
-  color: var(--board-soft);
-}
-
-.rates span {
   display: flex;
-  gap: 0.5rem;
-  justify-content: space-between;
-}
-
-.rates b {
-  color: var(--board-ink);
-}
-
-/* Four, six or wicket: covers the run rate for a moment, never the score. */
-.event {
-  grid-area: rates;
-  z-index: 1;
-  justify-self: end;
-  align-self: stretch;
-  display: grid;
-  place-content: center;
-  min-width: calc(100% + 0.5rem);
-  padding: 0.25rem 0.75rem 0;
-  font: 600 2.25rem/1 var(--numbers);
-  border-radius: 0.25rem;
-  animation: call 0.35s ease-out;
-}
-
-@keyframes call {
-  from {
-    clip-path: inset(0 0 0 100%);
-  }
+  gap: 1rem;
+  align-items: center;
 }
 
 .situation {
@@ -390,13 +424,16 @@ h1 {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 1rem;
-  font-weight: 600;
+  font: 900 1.5rem/1.875rem var(--display);
+}
+
+.situation.result {
+  font-size: 1.25rem;
 }
 
 .batters {
   grid-area: batters;
-  min-width: 0;
+  align-self: center;
 }
 
 .batters li,
@@ -408,7 +445,6 @@ h1 {
 }
 
 .batters li {
-  max-width: 13rem;
   justify-content: space-between;
 }
 
@@ -418,8 +454,8 @@ h1 {
 }
 
 .next-match {
+  font-size: 1rem;
   font-weight: 600;
-  line-height: 2.75rem;
 }
 
 .on-strike::after {
@@ -428,7 +464,7 @@ h1 {
   height: 0.5rem;
   margin-left: 0.375rem;
   content: '';
-  background: var(--six);
+  background: var(--accent);
   border-radius: 50%;
 }
 
@@ -436,9 +472,10 @@ h1 {
   grid-area: bowler;
   flex-direction: column;
   gap: 0;
-  min-width: 6.5rem;
+  align-self: center;
+  min-width: 7rem;
   padding-left: 0.75rem;
-  border-left: 1px solid var(--board-line);
+  border-left: 2px solid var(--accent);
 }
 
 .this-over {
@@ -446,69 +483,406 @@ h1 {
   display: flex;
   gap: 0.625rem;
   align-items: center;
-  min-width: 0;
 }
 
 .this-over p {
   flex: none;
-  min-width: 3.375rem;
-  color: var(--board-soft);
+  min-width: 3.25rem;
 }
 
 .this-over ol {
   display: flex;
   flex: 1;
-  gap: 0.25rem;
+  gap: 0.375rem;
   min-width: 0;
 }
 
-/* ---- One ball ---- */
+/* ---- One ball. A big one also has its own shape: four sides for a four, six
+   for a six, and a wicket is a flat-topped wedge. ---- */
 
 .chip {
+  --rim: var(--line);
   display: grid;
   flex: none;
   place-content: center;
-  width: 2.75rem;
-  height: 2rem;
-  padding-top: 0.1875rem;
-  font: 600 1.3125rem/1 var(--numbers);
-  color: var(--ink);
-  background: var(--page);
-  border-radius: 0.25rem;
+  width: 2.375rem;
+  aspect-ratio: 1;
+  font: 900 1.1875rem/1 var(--display);
+  border: 2px solid var(--rim);
+  border-radius: 50%;
+}
+
+.chip[data-length='3'] {
+  font-size: 0.9375rem;
 }
 
 /* An over with many wides has more than six balls: then all get narrower. */
 .this-over .chip {
-  flex: 0 1 2.75rem;
+  --rim: var(--on);
+  flex: 0 1 2.375rem;
   min-width: 0;
-  color: var(--plate-ink);
-  background: var(--board-deep);
 }
 
 .this-over .waiting {
-  background: none;
-  border: 1px solid var(--board-line);
+  border-style: dotted;
 }
 
-.chip.four,
-.event.four,
+.this-over :is(.four, .six, .wicket) {
+  border: 0;
+  border-radius: 0;
+}
+
 .this-over .four {
-  color: #fff;
-  background: var(--four);
+  color: var(--flood);
+  background: var(--on);
 }
 
-.chip.six,
-.event.six,
 .this-over .six {
-  color: var(--six-ink);
-  background: var(--six);
+  color: var(--on-accent);
+  background: var(--accent);
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
 }
 
-.chip.wicket,
-.event.wicket,
 .this-over .wicket {
+  position: relative;
+  z-index: 0;
+  color: #fff;
+  background: #fff;
+  clip-path: polygon(0 0, 100% 0, 80% 100%, 20% 100%);
+}
+
+.this-over .wicket::before {
+  position: absolute;
+  z-index: -1;
+  inset: 2px;
+  content: '';
+  background: var(--wicket);
+  clip-path: inherit;
+}
+
+/* ---- Big moments: 1.2 s, only on the scoreboard, never in the way of a tap ---- */
+
+.sheet,
+.word {
+  z-index: 2;
+  pointer-events: none;
+}
+
+.sheet {
+  position: absolute;
+  inset: 0 -50vw;
+  overflow: hidden;
+  background: var(--base);
+}
+
+.sheet.six {
+  background: var(--accent);
+  animation: fade-in 0.08s;
+}
+
+.sheet.wicket {
+  background: #0c0d12;
+}
+
+.word {
+  position: relative;
+  display: grid;
+  grid-area: 3 / 1 / -1 / -1;
+  place-content: center;
+  font: 900 11rem/0.8 var(--display);
+  text-transform: uppercase;
+}
+
+.word span {
+  display: block;
+}
+
+/* The score is on top of the sheet, so it takes the colour that fits. */
+.score.six,
+.score.six .wickets,
+.word.six {
+  color: var(--on-accent);
+}
+
+.score.wicket,
+.word.wicket {
+  color: #fff;
+}
+
+.score.wicket .wickets {
+  color: #ff5c6c;
+}
+
+/* FOUR races to the rope: a slanted band sweeps in, and out on the other side. */
+.word.four {
+  color: var(--flood);
+  animation: sweep 1.2s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+
+.word.four::before {
+  position: absolute;
+  inset: 0 -60vw;
+  content: '';
+  background: var(--on);
+  transform: skewX(-18deg);
+}
+
+.word.four span {
+  position: relative;
+  transform: skewX(-10deg);
+}
+
+@keyframes sweep {
+  0% {
+    transform: translateX(-130vw);
+  }
+
+  28% {
+    transform: none;
+  }
+
+  78% {
+    transform: translateX(2%);
+    animation-timing-function: ease-in;
+  }
+
+  100% {
+    transform: translateX(130vw);
+  }
+}
+
+@keyframes sweep-from-right {
+  0% {
+    transform: translateX(110vw);
+  }
+
+  28% {
+    transform: none;
+  }
+
+  80% {
+    transform: translateX(-1%);
+    animation-timing-function: ease-in;
+  }
+
+  100% {
+    transform: translateX(110vw);
+  }
+}
+
+/* SIX goes up: the word is thrown from below, in front of a burst. */
+.word.six {
+  font-size: 11.5rem;
+  animation: throw 1.2s cubic-bezier(0.2, 1.3, 0.4, 1) both;
+}
+
+@keyframes throw {
+  0% {
+    transform: translateY(110%) scale(0.5);
+  }
+
+  30% {
+    transform: none;
+  }
+
+  80% {
+    transform: translateY(-3%);
+    animation-timing-function: ease-in;
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+    transform: translateY(-60%);
+  }
+}
+
+.sheet.six svg {
+  position: absolute;
+  bottom: -120vmax;
+  left: calc(50% - 120vmax);
+  width: 240vmax;
+  height: 240vmax;
+  fill: var(--on-accent);
+  opacity: 0.1;
+  animation: burst 1.2s ease-out both;
+}
+
+@keyframes burst {
+  from {
+    transform: scale(0.1);
+  }
+
+  to {
+    transform: rotate(14deg);
+  }
+}
+
+/* WICKET is a hard cut: no way in, and the stumps fall. */
+.word.wicket {
+  grid-template-columns: auto auto;
+  gap: 0.625rem;
+  align-items: end;
+  font-size: 5.375rem;
+}
+
+.word.wicket span {
+  padding: 0.12em 0.1em 0.1em;
+  background: var(--wicket);
+}
+
+.word.wicket svg {
+  height: 1em;
+  overflow: visible;
+  fill: #fff;
+}
+
+.stump,
+.bail {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: fall-left 0.7s 0.12s cubic-bezier(0.5, 0, 0.8, 1) forwards;
+}
+
+.stump.middle {
+  animation-name: lean;
+}
+
+.stump.right {
+  animation-name: fall-right;
+}
+
+.bail {
+  animation-name: fly-left;
+  animation-timing-function: ease-out;
+}
+
+.bail.two {
+  animation-name: fly-right;
+}
+
+@keyframes fall-left {
+  to {
+    transform: rotate(-36deg);
+  }
+}
+
+@keyframes lean {
+  to {
+    transform: rotate(-14deg);
+  }
+}
+
+@keyframes fall-right {
+  to {
+    transform: rotate(64deg);
+  }
+}
+
+@keyframes fly-left {
+  to {
+    transform: translate(-22px, -26px) rotate(-200deg);
+  }
+}
+
+@keyframes fly-right {
+  to {
+    transform: translate(16px, -34px) rotate(240deg);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ---- A new innings: the old colour leaves and uncovers the new one ---- */
+
+.wipe {
+  position: absolute;
+  z-index: 4;
+  inset: 0 -20%;
+  display: grid;
+  place-content: center;
+  pointer-events: none;
+  background: var(--flood);
+  animation: wipe 0.8s 0.1s cubic-bezier(0.7, 0, 0.3, 1) both;
+}
+
+.wipe .badge {
+  width: 12rem;
+  height: 12rem;
+}
+
+@keyframes wipe {
+  from {
+    transform: skewX(-12deg);
+  }
+
+  to {
+    transform: translateX(130%) skewX(-12deg);
+  }
+}
+
+/* ---- The slim bar ---- */
+
+.slim-bar {
+  position: fixed;
+  z-index: 3;
+  top: 0;
+  right: 0;
+  left: 0;
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  height: var(--slim-height);
+  padding: 0 max(1rem, 50vw - 40rem);
+  color: var(--on);
+  white-space: nowrap;
+  pointer-events: none;
+  background: var(--flood);
+  border-bottom: 2px solid var(--accent);
+  visibility: hidden;
+  transform: translateY(-100%);
+  transition: transform 0.2s ease-out, visibility 0s 0.2s;
+}
+
+.slim-bar.shown {
+  visibility: visible;
+  transform: none;
+  transition: transform 0.2s ease-out;
+}
+
+.slim-bar .badge {
+  width: 1.875rem;
+  height: 1.875rem;
+}
+
+.slim-bar b {
+  font: 900 2rem/1 var(--display);
+}
+
+.slim-bar .status {
+  margin-left: auto;
+}
+
+.slim-situation {
+  display: none;
+}
+
+.tag-event {
+  padding: 0.125rem 0.5rem;
+  font: 900 1.25rem/1.2 var(--display);
+  text-transform: uppercase;
+  color: var(--on-accent);
+  background: var(--accent);
+}
+
+.tag-event.wicket {
   color: #fff;
   background: var(--wicket);
+  outline: 2px solid #fff;
 }
 
 /* ---- Sections ---- */
@@ -553,56 +927,128 @@ h1 {
 }
 
 .tabs [aria-selected='true'] {
-  color: var(--ink);
+  color: var(--on);
+  background: var(--flood);
   border-top-color: var(--accent);
 }
 
 .tabs button:focus-visible {
-  outline-offset: -4px;
+  outline-offset: -6px;
 }
 
 /* Live */
 
-.over + .over {
-  margin-top: 1rem;
+.feed,
+.over ol {
+  overflow: clip; /* hides rows that are still sliding to their place */
 }
 
+.over + .over {
+  margin-top: 1.25rem;
+}
+
+/* A strip like in a broadcast: over, what happened in it, and the score. */
 .over h2 {
-  padding-bottom: 0.25rem;
-  border-bottom: 1px solid var(--line);
+  flex-wrap: nowrap;
+  gap: 0.75rem;
+  align-items: stretch;
+  font: 900 1.25rem/2.25rem var(--display);
+  white-space: nowrap;
+  background: var(--strip);
+}
+
+.over h2 small {
+  flex: 1;
+  font: 600 0.875rem/2.25rem system-ui, sans-serif;
+}
+
+.over-number {
+  padding: 0 0.75rem;
+  color: var(--on);
+  text-transform: uppercase;
+  background: var(--flood);
+  box-shadow: inset 0 -3px var(--accent);
+}
+
+.over-score {
+  padding-right: 0.75rem;
 }
 
 .over li {
   display: flex;
-  gap: 0.625rem;
-  padding: 0.5rem 0 0.25rem;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.25rem 0.5rem;
 }
 
-.over ol {
-  overflow: clip; /* hides a row that is still sliding in */
+.over li + li:not(.big) {
+  border-top: 1px solid var(--line);
 }
 
-/* A new ball slides in and gently moves the others down. If the fan has
-   scrolled, the browser keeps what they are reading in place. */
-.over:first-child li:first-child {
-  animation: arrive 0.3s ease-out;
-}
-
-@keyframes arrive {
-  from {
-    margin-top: -4.25rem;
-    opacity: 0;
-  }
+.over .big + li:not(.big) {
+  border-top: 0;
 }
 
 /* Room for three lines, which is enough for nearly every line there is: one
    that arrives or changes later must not move the page. */
 .commentary {
+  display: flex;
+  flex: 1;
+  align-items: center;
   min-width: 0;
   min-height: 3.9em;
   font-size: 0.875rem;
   line-height: 1.3;
   overflow-wrap: anywhere;
+}
+
+/* Four, six and wicket: a row full of colour, with the word as large type. */
+.over .big {
+  display: grid;
+  grid-template: 'name score' 3rem 'text text' auto / 1fr auto;
+  gap: 0;
+  margin: 0.25rem 0;
+  padding: 0.5rem 0.75rem 0.25rem;
+}
+
+.big.four {
+  color: var(--on);
+  background: var(--flood);
+  box-shadow: inset 6px 0 var(--accent);
+  padding-left: 1.125rem;
+}
+
+.big.six {
+  color: var(--on-accent);
+  background: var(--accent);
+}
+
+.big.wicket {
+  color: #fff;
+  background: var(--wicket);
+}
+
+.event-name {
+  font: 900 3rem/3rem var(--display);
+  text-transform: uppercase;
+}
+
+.big.six .event-name {
+  font-size: 3.5rem;
+}
+
+.event-score {
+  font: 900 1.5rem/3rem var(--display);
+}
+
+.event-score small {
+  margin-left: 0.5rem;
+  font: 600 0.875rem/1 system-ui, sans-serif;
+}
+
+.big .commentary {
+  grid-area: text;
+  font-weight: 500;
 }
 
 /* The summary of a finished innings */
@@ -611,7 +1057,7 @@ h1 {
   margin: 1rem 0;
   padding: 0.75rem;
   background: var(--own);
-  border-left: 4px solid var(--six);
+  border-left: 4px solid var(--flood);
 }
 
 .summary h3 {
@@ -705,9 +1151,9 @@ abbr {
 }
 
 .tag.open {
-  color: var(--on-accent);
-  background: var(--accent);
-  border-color: var(--accent);
+  color: var(--on);
+  background: var(--flood);
+  border-color: var(--link);
 }
 
 .buckets,
@@ -728,7 +1174,7 @@ abbr {
 
 .buckets b {
   display: block;
-  font: 600 2rem/1 var(--numbers);
+  font: 900 2rem/1 var(--display);
 }
 
 .buckets button:disabled {
@@ -738,9 +1184,9 @@ abbr {
 
 .buckets button[aria-pressed='true'],
 .switch button[aria-pressed='true'] {
-  color: var(--on-accent);
-  background: var(--accent);
-  border-color: var(--accent);
+  color: var(--on);
+  background: var(--flood);
+  border-color: var(--link);
 }
 
 .predict-message {
@@ -917,7 +1363,7 @@ dialog {
 }
 
 dialog::backdrop {
-  background: rgb(4 38 43 / 70%);
+  background: rgb(12 13 18 / 75%);
 }
 
 dialog form,
@@ -930,70 +1376,84 @@ dialog form {
   gap: 0.875rem;
 }
 
-/* ---- Low screens, such as a phone on its side: keep only the score ---- */
+/* ---- Tablet: the score on the left, everything about it on the right ---- */
 
-@media (max-height: 30rem) {
-  .board-inner {
+@media (min-width: 48rem) {
+  .top-bar {
+    padding: 0 0.875rem 0 1.5rem;
+  }
+
+  .board {
     grid-template:
-      'teams teams teams' 1.5rem
-      'score score rates' 3.25rem
-      'situation situation situation' 1.5rem / 1fr auto auto;
-  }
-
-  .batters,
-  .bowler,
-  .this-over {
-    display: none;
-  }
-
-  .next-match {
-    display: block;
-    grid-area: situation;
-    justify-self: end;
-    line-height: inherit;
-  }
-}
-
-/* ---- Tablet ---- */
-
-@media (min-width: 40rem) {
-  .board-inner {
-    grid-template:
-      'teams teams teams' 1.5rem
-      'score rates batters' 3.25rem
-      'situation situation bowler' 1.5rem
-      'over over over' 2.25rem / auto 1fr 15rem;
-    padding: 0.75rem 1.5rem;
-  }
-
-  .status {
-    top: 0.75rem;
-    right: 1.5rem;
-  }
-
-  .rates {
-    justify-content: start;
+      'teams status status' 3.25rem
+      'score situation situation' 3.75rem
+      'score batters bowler' 3.75rem
+      'rates over over' 2.75rem / minmax(auto, 23rem) 1fr auto;
+    gap: 0.25rem 2rem;
+    padding: 0 1.5rem 1.25rem;
     font-size: 1rem;
   }
 
-  .event {
-    justify-self: start;
-    min-width: 9rem;
+  .teams,
+  .board .status {
+    align-self: start;
+    margin-top: 0.375rem;
   }
 
-  .batters {
-    align-self: center;
-  }
-
-  .batters li {
+  .board .status {
     max-width: none;
+    font-size: 0.9375rem;
+  }
+
+  .teams b {
+    font-size: 1.75rem;
+  }
+
+  .teams > .badge {
+    width: 3rem;
+    height: 3rem;
+  }
+
+  .situation {
+    align-self: end;
+  }
+
+  .batters li,
+  .bowler {
+    line-height: 1.625rem;
   }
 
   .bowler {
-    flex-direction: row;
-    justify-content: space-between;
-    padding: 0;
-    border: 0;
+    min-width: 9rem;
+    padding-left: 1rem;
+  }
+
+  .word,
+  .word.six,
+  .word.wicket {
+    grid-area: 2 / 2 / -1 / -1;
+  }
+
+  .word.four {
+    font-size: 9rem;
+  }
+
+  .word.wicket {
+    font-size: 5rem;
+  }
+
+  /* The score is on the left here, so the band comes from the right and stops
+     before it. */
+  .word.four {
+    animation-name: sweep-from-right;
+  }
+
+  .word.four::before {
+    left: 0;
+  }
+
+  .slim-situation {
+    display: inline;
   }
 
   .panel {
@@ -1006,6 +1466,14 @@ dialog form {
     line-height: 1.4;
   }
 
+  /* The word, the commentary and the score side by side. */
+  .over .big {
+    grid-template: 'name text score' 4.5rem / 8.5rem 1fr auto;
+    gap: 1rem;
+    align-items: center;
+    padding-block: 0;
+  }
+
   .figures {
     font-size: 1rem;
   }
@@ -1014,33 +1482,20 @@ dialog form {
 /* ---- Desktop: the feed on the left, the other sections beside it ---- */
 
 @media (min-width: 64rem) {
-  .board-inner {
-    grid-template:
-      'teams teams batters .' 1.5rem
-      'score rates batters over' 3.25rem
-      'situation situation bowler over' 1.5rem / auto 1fr 16rem 24rem;
-    gap: 0.25rem 2.5rem;
+  .situation {
+    font-size: 2rem;
+    line-height: 2.5rem;
   }
 
-  .batters {
-    align-self: end;
-  }
-
-  .this-over {
-    align-self: center;
-    justify-content: end;
-  }
-
-  .this-over ol {
-    flex: 0 1 auto;
-    width: 18.75rem;
+  .situation.result {
+    font-size: 1.75rem;
   }
 
   .layout {
     display: grid;
     grid-template: 'live tabs' auto 'live section' 1fr / 1fr 28rem;
     gap: 0 1.5rem;
-    max-width: 76rem;
+    max-width: 82rem;
     margin: 0 auto;
     padding: 1.5rem;
   }
@@ -1058,18 +1513,19 @@ dialog form {
     min-height: 100vh;
   }
 
-  /* Stays in view while the feed scrolls. 8.5rem is the scoreboard. */
+  /* Stays in view while the feed scrolls, under the slim bar. */
   .panel:not(.live) {
     position: sticky;
-    top: 12rem;
-    max-height: calc(100vh - 13rem);
+    top: calc(var(--slim-height) + var(--tabs-height) + 1px);
+    max-height: calc(100vh - 7.5rem);
     overflow-y: auto;
     scrollbar-width: thin;
   }
 
   .tabs {
     position: sticky;
-    top: 8.5rem;
+    z-index: 2;
+    top: var(--slim-height);
     grid-area: tabs;
     border: 0;
     border-bottom: 1px solid var(--line);
@@ -1080,8 +1536,95 @@ dialog form {
   }
 }
 
+/* ---- Wide desktop: room for the largest score ---- */
+
+@media (min-width: 80rem) {
+  .board {
+    grid-template:
+      'teams status status' 4.25rem
+      'score situation situation' 6rem
+      'score batters bowler' 5rem
+      'rates over over' 3.5rem / 37rem 20rem 1fr;
+    gap: 0.25rem 3rem;
+    padding-bottom: 1.5rem;
+    font-size: 1.125rem;
+  }
+
+  .score {
+    font-size: 13rem;
+  }
+
+  .numerals.long {
+    font-size: 11rem;
+  }
+
+  .overs {
+    font-size: 4rem;
+  }
+
+  .overs small {
+    font-size: 1rem;
+  }
+
+  .situation {
+    font-size: 3rem;
+    line-height: 3.5rem;
+  }
+
+  .situation.result {
+    font-size: 2.4rem;
+  }
+
+  .batters li,
+  .bowler {
+    line-height: 1.875rem;
+  }
+
+  .bowler {
+    min-width: 11rem;
+  }
+
+  .this-over {
+    gap: 1.25rem;
+  }
+
+  .this-over .chip {
+    flex-basis: 3rem;
+    font-size: 1.5rem;
+  }
+
+  .this-over .chip[data-length='3'] {
+    font-size: 1.1875rem;
+  }
+
+  .floodlights .big-badge {
+    inset: auto -4% -45% auto;
+  }
+
+  .word,
+  .word.four {
+    font-size: 17rem;
+  }
+
+  .word.six {
+    font-size: 19rem;
+  }
+
+  .word.wicket {
+    gap: 1.5rem;
+    justify-content: end;
+    font-size: 10.5rem;
+  }
+}
+
+/* No wipes, bursts or pulses: a big moment is then a still picture. */
 @media (prefers-reduced-motion: reduce) {
   * {
     animation: none !important;
+    transition: none !important;
+  }
+
+  .wipe {
+    display: none;
   }
 }
