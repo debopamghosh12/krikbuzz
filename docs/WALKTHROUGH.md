@@ -1,6 +1,6 @@
 # Walkthrough
 
-Short answers to likely questions, with the code behind them.
+Short answers to likely questions, with the code behind them. The live site is <https://krikbuzz-7g7p.onrender.com>.
 
 ## 1. How does a reconnecting fan get missed balls?
 

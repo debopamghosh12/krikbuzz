@@ -2,7 +2,7 @@
 
 A real-time cricket match centre: a demo match that never stops, with fictional teams. The score reaches every fan within a second. A fan who loses the network gets every missed ball. Around it are over-by-over predictions, moderated chat, AI commentary and "Ask the match".
 
-**Live:** *add the link of your deployed site here*
+**Live:** <https://krikbuzz-7g7p.onrender.com>
 
 <img src="docs/screenshots/phone-light-six.png" width="200" alt="Phone, light theme: a six on the scoreboard"> <img src="docs/screenshots/phone-light-predict.png" width="200" alt="Phone: predicting the next over"> <img src="docs/screenshots/phone-dark-scorecard.png" width="200" alt="Phone, dark theme: the scorecard"> <img src="docs/screenshots/phone-voice.png" width="200" alt="Phone: a spoken question and its answer">
 
@@ -103,7 +103,7 @@ npm run ai:check                                      # real AI calls, needs key
 ```
 
 - **Tests** create and drop their own databases and use a fake AI server. Set `TEST_DATABASE_URL` to use another Postgres.
-- **Contract tests** print one line per check. They create 3 users named "Contract Test" and one chat message, which stay. Set `CONTRACT_ADMIN_EMAIL` and `CONTRACT_ADMIN_PASSWORD` to check `/simulate` as an admin too. Run them once a minute at most.
+- **Contract tests** print one line per check. To test the live site, use `--url https://krikbuzz-7g7p.onrender.com`. They create 3 users named "Contract Test" and one chat message, which stay. Set `CONTRACT_ADMIN_EMAIL` and `CONTRACT_ADMIN_PASSWORD` to check `/simulate` as an admin too. Run them once a minute at most.
 - GitHub Actions runs the tests, the build and the contract tests on every push, without AI keys.
 
 <details><summary>More about the load test</summary>
