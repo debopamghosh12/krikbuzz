@@ -323,7 +323,7 @@ A message is `{ "id": 12, "user_id": 7, "name": "Asha", "text": "What a shot!", 
 - Everyone watching gets `{ "type": "commentary", "seq", "text", "source" }` over the WebSocket, after the ball. The same seq can come again: an AI line replaces its template. Commentary is not replayed. After a reconnect, a client reads the GET endpoint.
 - The balls themselves never change. A line is deleted with its ball.
 - The AI gets only these facts of each ball: over, bowler, batter, runs, extras, wicket, and the score after it. Lines are kept by a hash of the facts and the prompt version, so a repeated script needs no new AI calls.
-- New balls go to the AI in batches of up to 16, at most one call every 40 seconds and one at a time. Only `gemini-3.5-flash-lite` is used. If it fails, the templates stay.
+- New balls go to the AI in batches of up to 16, at most one call every 40 seconds and one at a time. A call waits until 8 balls are in the queue, or the oldest has waited 2 minutes. After 3 rejected lines for the same facts, the AI is not asked about them again. Only `gemini-3.5-flash-lite` is used. If it fails, the templates stay.
 - An AI line is shown only if code finds all of this true: at most 140 characters, every number is in the facts and used for the right thing, no name outside the facts, and nothing that contradicts the result, the extras or the wicket.
 
 ## B15. Ask the match

@@ -20,6 +20,22 @@ export async function getCachedLines(db, hashes) {
   return new Map(rows.map(({ hash, text }) => [hash, text]));
 }
 
+// The AI's line for these facts was rejected, or missing from its answer.
+export async function countFailures(db, hashes) {
+  await db.query(
+    `INSERT INTO commentary_failures (hash, attempts) SELECT DISTINCT unnest($1::text[]), 1
+     ON CONFLICT (hash) DO UPDATE SET attempts = commentary_failures.attempts + 1`,
+    [hashes],
+  );
+}
+
+// Returns a Set of the hashes that have failed at least `limit` times.
+export async function getHopeless(db, hashes, limit) {
+  const { rows } = await db.query(
+    'SELECT hash FROM commentary_failures WHERE hash = ANY($1) AND attempts >= $2', [hashes, limit]);
+  return new Set(rows.map((row) => row.hash));
+}
+
 // Returns the lines that are new. During a deploy another server may be faster.
 export async function saveLines(db, matchId, lines) {
   const { rows } = await db.query(

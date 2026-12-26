@@ -126,6 +126,53 @@ it('wrong lines are rejected and their templates stay', async () => {
   expect(cache.rows).toEqual([{ text: 'Well, S. Pillai to A. Rao: 1 run. 5/0.' }]);
 });
 
+it('gives up on a ball after 3 rejected lines, but not because of timeouts', async () => {
+  const askedFor = () => fake.requests.flatMap((r) => JSON.parse(r.body.messages[1].content).balls).length;
+  const playRun = async (run) => {
+    await playBalls(db.pool, 'demo', SHORT_RUN); // 11 balls, the same facts each time
+    announce(run);
+    announce(run); // 10 lines a pass
+    await waitFor(async () => (await lines()).length === 11 * run, 'templates');
+  };
+  await start(fake.settings, 40);
+  fake.answer = () => ({ status: 500 }); // an outage does not count
+  await playRun(1);
+  await waitFor(() => askedFor() === 11, 'the call that fails');
+  fake.answer = (body) => ({ lines: goodLines(body).lines.map(({ id }) => ({ id, text: 'Kohli hits a six!' })) });
+  for (const run of [2, 3, 4]) {
+    await playRun(run);
+    await waitFor(async () => {
+      const { rows } = await db.pool.query('SELECT min(attempts) AS n, count(*)::int AS balls FROM commentary_failures');
+      return rows[0].n === run - 1 && rows[0].balls === 11;
+    }, `${run - 1} failed attempts`);
+  }
+  expect(askedFor()).toBe(44);
+  await playRun(5);
+  await new Promise((resolve) => setTimeout(resolve, 300)); // longer than the longest wait
+  expect(askedFor()).toBe(44);
+  expect((await lines()).every((line) => line.source === 'template')).toBe(true);
+});
+
+it('waits for 8 balls, or until the oldest has waited for 3 batches', async () => {
+  await start(fake.settings, 300);
+  await playBalls(db.pool, 'demo', SHORT_RUN.slice(0, 7));
+  const queuedAt = Date.now();
+  announce();
+  await new Promise((resolve) => setTimeout(resolve, 600));
+  expect(fake.requests).toHaveLength(0); // 7 balls, and a batch was possible long ago
+  await playBalls(db.pool, 'demo', SHORT_RUN.slice(7, 8));
+  announce();
+  await waitFor(() => allAi(8), 'AI lines');
+  expect(Date.now() - queuedAt).toBeLessThan(900); // did not wait for the limit
+  expect(fake.requests).toHaveLength(1);
+
+  await playBalls(db.pool, 'demo', SHORT_RUN.slice(8, 9)); // one ball alone
+  const aloneAt = Date.now();
+  announce();
+  await waitFor(() => fake.requests.length === 2, 'the call for one ball');
+  expect(Date.now() - aloneAt).toBeGreaterThanOrEqual(880);
+});
+
 it.each([
   ['hangs', () => { fake.answer = () => 'hang'; return fake.settings; }],
   ['says 429', () => { fake.answer = () => ({ status: 429 }); return fake.settings; }],

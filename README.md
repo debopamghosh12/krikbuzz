@@ -130,7 +130,7 @@ Every ball gets one line, and no ball ever waits for it (`server/commentary/`):
 
 1. When a ball is stored and sent, the simulator says so and carries on. The commentator works on its own, on the connection pool.
 2. If the same facts were described before, the AI line comes from the cache. The 12 scripts repeat, so after about 2 hours of play nearly every line does.
-3. Otherwise a template line goes out at once, and the ball waits in a queue. Every 40 seconds up to 16 balls go to the AI in one call. Good lines are kept and replace their templates.
+3. Otherwise a template line goes out at once, and the ball waits in a queue. Up to 16 balls go to the AI in one call, at most every 40 seconds, and only when 8 are waiting or the oldest has waited 2 minutes. Good lines are kept and replace their templates. Facts whose line was rejected 3 times keep their template for good, so they stop using the quota.
 
 `check.js` decides whether an AI line is good. It knows the facts and rejects what it cannot match with them: a number, a name, "four" on a dot ball, the wrong kind of wicket. It cannot recognise every invented detail, such as where the ball went. The prompt forbids those.
 

@@ -6,27 +6,33 @@
 //
 //   known facts -> the AI line from the cache, saved and sent at once
 //   new facts   -> a template line, saved and sent at once, and the ball joins
-//                  a queue. Every 40 s the AI gets the 16 oldest balls of the
-//                  queue. Lines that pass our checks replace the templates.
+//                  a queue. The AI gets up to 16 balls of the queue in one call.
+//                  Lines that pass our checks replace the templates.
 //
 // If the AI hangs, fails or answers nonsense, the templates simply stay.
 import {
-  findBallsWithoutLine, getCachedLines, saveAiLines, saveLines,
+  countFailures, findBallsWithoutLine, getCachedLines, getHopeless, saveAiLines, saveLines,
 } from '../db/commentary.js';
 import { findMatch } from '../db/store.js';
 import { PROMPT_VERSION, askForLines } from './ai-lines.js';
 import { factsOf, hashOf, templateLine } from './facts.js';
 
 const BATCH_SIZE = 16;
+// A call for one or two balls costs as much quota as one for 16. So wait until
+// this many are there, or until the oldest has waited for three batches (2 min).
+const MIN_BATCH = 8;
+const MAX_WAIT_BATCHES = 3;
+const MAX_ATTEMPTS = 3; // rejected lines for the same facts, then the template stays
 const MAX_QUEUE = 64;
 // A pass looks for all balls without a line, not only the newest, so it also
 // repairs what a crash left behind. A few at a time, to keep each pass short.
 const BALLS_PER_PASS = 10;
 
 export function createCommentator({ pool, events, hub, ai, batchEveryMs = 40_000 }) {
-  let queue = []; // { match_id, seq, facts, hash }, oldest first
+  let queue = []; // { match_id, seq, facts, hash, queuedAt }, oldest first
   let work = Promise.resolve();
   let batchInFlight = false;
+  let lastBatchAt = Date.now();
   let stopped = false;
   let timer;
 
@@ -54,21 +60,32 @@ export function createCommentator({ pool, events, hub, ai, batchEveryMs = 40_000
       const facts = factsOf(outcome);
       return { match_id, seq, facts, hash: hashOf(facts, PROMPT_VERSION) };
     });
-    const cached = await getCachedLines(pool, balls.map((ball) => ball.hash));
+    const hashes = balls.map((ball) => ball.hash);
+    const cached = await getCachedLines(pool, hashes);
     const lines = balls.map(({ seq, facts, hash }) => (cached.has(hash)
       ? { seq, text: cached.get(hash), source: 'ai' }
       : { seq, text: templateLine(facts), source: 'template' }));
     announce(match_id, await saveLines(pool, match_id, lines));
 
-    queue.push(...balls.filter((ball) => !cached.has(ball.hash)));
+    const hopeless = await getHopeless(pool, hashes, MAX_ATTEMPTS);
+    const queuedAt = Date.now();
+    queue.push(...balls.filter(({ hash }) => !cached.has(hash) && !hopeless.has(hash))
+      .map((ball) => ({ ...ball, queuedAt })));
     queue = queue.slice(-MAX_QUEUE); // drops the oldest
+  }
+
+  function isBatchDue() {
+    const now = Date.now();
+    if (batchInFlight || queue.length === 0 || now - lastBatchAt < batchEveryMs) return false;
+    return queue.length >= MIN_BATCH || now - queue[0].queuedAt >= MAX_WAIT_BATCHES * batchEveryMs;
   }
 
   // One call at a time, at most one every batchEveryMs. Balls of a failed call
   // are not asked again now: the script repeats, so they get another chance.
   async function sendBatch() {
-    if (batchInFlight || queue.length === 0) return;
+    if (!isBatchDue()) return;
     batchInFlight = true;
+    lastBatchAt = Date.now();
     try {
       const { match_id } = queue[0];
       const batch = queue.splice(0, BATCH_SIZE);
@@ -78,8 +95,13 @@ export function createCommentator({ pool, events, hub, ai, batchEveryMs = 40_000
       const lines = answers.filter((a) => a.valid)
         .map(({ ball: { seq, hash }, text }) => ({ seq, hash, text }));
       console.log(`AI commentary: ${lines.length} of ${batch.length} lines accepted`);
-      if (lines.length === 0) return;
-      await enqueue(async () => announce(match_id, await saveAiLines(pool, match_id, lines)));
+      await enqueue(async () => {
+        announce(match_id, await saveAiLines(pool, match_id, lines));
+        // Only lines we rejected count. A timeout or a 429 says nothing about a ball.
+        const accepted = new Set(lines.map((line) => line.hash));
+        const failed = batch.map((ball) => ball.hash).filter((hash) => !accepted.has(hash));
+        await countFailures(pool, failed);
+      });
     } catch (err) {
       console.error('AI commentary failed:', err.message);
     } finally {
@@ -95,7 +117,7 @@ export function createCommentator({ pool, events, hub, ai, batchEveryMs = 40_000
     start() {
       events.on('bowled', onBowled);
       events.on('lock_lost', onLockLost);
-      timer = setInterval(sendBatch, batchEveryMs);
+      timer = setInterval(sendBatch, Math.min(1_000, batchEveryMs / 4));
     },
     // Resolves once the database work in progress has finished. A running AI
     // call is not waited for, and its answer is ignored.
