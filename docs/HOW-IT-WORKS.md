@@ -43,7 +43,7 @@ On the client, `client/src/liveConnection.js` remembers the seq of the last good
 - The two charts are plain SVG (`Charts.jsx`). `useRunBalls.js` loads the balls of the match once, when a chart is first on the screen, and then adds the live balls. Only the innings being played is in colour. The other one is grey and an outline or dashed, because some teams' colours look alike to many people. Screen readers get the numbers as text.
 - Each ball carries the score but not the batters' and bowler's figures. `scorecardState.js` works those out between two requests for the match, and a test compares it with the real engine for every ball of all 12 scripts.
 - Screen readers hear wickets, over results and connection changes, not every ball. Light and dark follow the system, and animations stop with "reduce motion".
-- The build compresses the assets once, and `server/client-files.js` sends them that way: 80 KB of JavaScript and CSS instead of 298 KB, at no CPU cost.
+- The build compresses the assets once, and `server/client-files.js` sends them that way: 88 KB of JavaScript and CSS for all pages instead of 322 KB, at no CPU cost.
 - Scores and headings use the font Big Shoulders Display (Open Font License), a 13 KB file. Other text uses the font of the device.
 
 ## Retention
