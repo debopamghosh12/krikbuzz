@@ -16,12 +16,18 @@ const SILENT = '\u094d'; // virama: the consonant before it has no vowel
 const NUKTA = /\u093c/g; // the dot below, as in ड़. Close enough without it.
 const DEVANAGARI = /[\u0900-\u097f]/;
 
+// Names that the letters alone do not get close enough to.
+const NAMES = {
+  गहलोत: 'gehlot', बैरवा: 'bairwa', अयंगर: 'iyengar', वर्गीज: 'varghese', श्रीवास्तव: 'srivastava',
+  रिजवी: 'rizvi', बाजपेयी: 'bajpai', बाजपेई: 'bajpai', किदवई: 'kidwai', फुकन: 'phukan',
+};
+
 export const isHindi = (text) => DEVANAGARI.test(text);
 
 // "मेनन" -> "menan". Rough: findPlayer allows for a few wrong letters.
 export function toLatin(text) {
   return text.normalize('NFD').replace(NUKTA, '')
-    .replace(/[\u0900-\u097f]+/g, (word) => tidy(letters(word)));
+    .replace(/[\u0900-\u097f]+/g, (word) => NAMES[word] ?? tidy(letters(word)));
 }
 
 function letters(word) {

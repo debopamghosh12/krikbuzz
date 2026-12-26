@@ -6,11 +6,11 @@ import { SCRIPT_SEEDS, nextDelivery } from '../../server/simulator/script.js';
 import { createSimulator } from '../../server/simulator/simulator.js';
 
 // Returns the simulator with `emitted`: the seq of every ball it announced.
-export function startSimulator(db, { url = db.url, tickMs = 5 } = {}) {
+export function startSimulator(db, { url = db.url, tickMs = 5, teamVariety } = {}) {
   const events = new EventEmitter();
   const emitted = [];
   events.on('ball', (ball) => emitted.push(ball.seq));
-  const simulator = createSimulator({ databaseUrl: url, pool: db.pool, events, tickMs });
+  const simulator = createSimulator({ databaseUrl: url, pool: db.pool, events, tickMs, teamVariety });
   simulator.start();
   return { emitted, events, stop: simulator.stop };
 }
@@ -41,12 +41,20 @@ export const oneTo = (n) => Array.from({ length: n }, (_, i) => i + 1);
 // What script 1 should produce, worked out without any database or restart.
 export async function expectedDeliveries(db, count) {
   const { rows } = await db.pool.query("SELECT teams FROM matches WHERE id = 'demo'");
-  let state = createMatch(rows[0].teams);
-  return oneTo(count).map((_, position) => {
-    const delivery = nextDelivery(state, SCRIPT_SEEDS[0], position);
-    state = applyBall(state, delivery);
-    return delivery;
-  });
+  return playScript(1, rows[0].teams).deliveries.slice(0, count);
+}
+
+// Plays a whole script in memory: { deliveries, balls, state }.
+export function playScript(scriptId, teams) {
+  let state = createMatch(teams);
+  const deliveries = [];
+  const balls = [];
+  while (!state.result) {
+    deliveries.push(nextDelivery(state, SCRIPT_SEEDS[scriptId - 1], deliveries.length));
+    state = applyBall(state, deliveries.at(-1));
+    balls.push(state.last_ball);
+  }
+  return { deliveries, balls, state };
 }
 
 // No gap, no duplicate, and exactly the balls of an uninterrupted match.

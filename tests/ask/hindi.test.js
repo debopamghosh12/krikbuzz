@@ -2,20 +2,23 @@ import { describe, expect, it } from 'vitest';
 import { hindiOver, toLatin } from '../../server/ask/hindi.js';
 import { matchKeywords } from '../../server/ask/keywords.js';
 import { findPlayer } from '../../server/ask/players.js';
+import { TEAMS } from '../../server/simulator/fixtures.js';
 
-// The players of the demo match, as in migration 002.
-const PLAYERS = ['A. Rao', 'V. Nair', 'K. Menon', 'D. Ghosh', 'R. Bedi', 'J. Thomas', 'M. Sheikh',
-  'S. Lahiri', 'P. Kulkarni', 'T. Gill', 'N. Barua', 'H. Desai', 'I. Fernandes', 'R. Das', 'Y. Chauhan',
-  'B. Naidu', 'O. Mathew', 'S. Pillai', 'C. Sawant', 'F. Ansari', 'L. Dogra', 'G. Hegde'];
+// Every player, in the order of fixtures.js.
+const PLAYERS = TEAMS.flatMap((team) => team.players);
 const IN_HINDI = ['राव', 'नायर', 'मेनन', 'घोष', 'बेदी', 'थॉमस', 'शेख', 'लाहिड़ी', 'कुलकर्णी', 'गिल', 'बरुआ',
-  'देसाई', 'फर्नांडिस', 'दास', 'चौहान', 'नायडू', 'मैथ्यू', 'पिल्लई', 'सावंत', 'अंसारी', 'डोगरा', 'हेगड़े'];
+  'देसाई', 'फर्नांडिस', 'दास', 'चौहान', 'नायडू', 'मैथ्यू', 'पिल्लई', 'सावंत', 'अंसारी', 'डोगरा', 'हेगड़े',
+  'राणावत', 'शेखावत', 'खंडेलवाल', 'गोदारा', 'गहलोत', 'पुरोहित', 'तंवर', 'व्यास', 'बैरवा', 'खिची', 'सोलंकी',
+  'राघवन', 'अयंगर', 'कंदासामी', 'नटेसन', 'मुरुगन', 'एलांगो', 'थंगावेल', 'वर्गीज', 'पलानी', 'रामानुजम', 'चेट्टियार',
+  'श्रीवास्तव', 'रिज़वी', 'अवस्थी', 'बाजपेयी', 'किदवई', 'निगम', 'चतुर्वेदी', 'उस्मानी', 'द्विवेदी', 'त्रिपाठी', 'निज़ामी',
+  'बोरा', 'सैकिया', 'हजारिका', 'गोगोई', 'कलिता', 'बोरदोलोई', 'डेका', 'फुकन', 'बैश्य', 'डोले', 'बसुमतारी'];
 
 it.each(PLAYERS.map((name, i) => [IN_HINDI[i], name]))('%s is %s', (hindi, name) => {
   expect([toLatin(hindi), findPlayer(hindi, PLAYERS)]).toEqual([toLatin(hindi), { player: name }]);
 });
 
 it('an unknown name in Hindi is not guessed', () => {
-  expect(findPlayer('त्रिपाठी', PLAYERS).problem).toContain('no player called');
+  expect(findPlayer('तेंदुलकर', PLAYERS).problem).toContain('no player called');
 });
 
 it.each([
