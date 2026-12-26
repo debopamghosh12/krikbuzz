@@ -14,7 +14,7 @@ export async function startFakeAi(answer) {
     const provider = req.url.split('/')[1];
     const body = text ? JSON.parse(text) : null; // null for the model list
     requests.push({ provider, body, authorization: req.headers.authorization });
-    const reply = fake.answer(body, provider);
+    const reply = await fake.answer(body, provider);
     if (reply === 'hang') return;
     if (reply?.status) {
       res.writeHead(reply.status, reply.headers).end('{"error":"secret details"}');

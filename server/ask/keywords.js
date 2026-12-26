@@ -2,7 +2,7 @@
 // the AI does, or null. The first rule that fits wins.
 
 import { HINDI_RULES, isHindi } from './hindi.js';
-import { findPlayer } from './players.js';
+import { findPlayer, playersElsewhere } from './players.js';
 
 // Never answerable from the scorecard, so these do not even go to the AI.
 const HOPELESS = /\b(will|going to|gonna|wanna) (win|lose)\b|\bwho wins\b|\bpredict|\bchances? of\b|\bprobability\b|\b(batting|bowling|career) average\b|['’]s average\b|\bcareer\b|\ball[- ]time\b/;
@@ -39,7 +39,8 @@ export function matchKeywords(question, players) {
   for (const [name, pattern] of hindi ? HINDI_RULES : RULES) {
     if (pattern?.test(text)) return [{ name, innings, player: null }];
     if (name === 'PLAYER') {
-      const player = hindi ? hindiPlayerIn(text, players) : playerIn(text, players);
+      const find = hindi ? hindiPlayerIn : playerIn;
+      const player = find(text, players) ?? find(text, playersElsewhere(players));
       const isBowling = /विकेट|गेंदबाज/.test(text) || /\bwickets?\b|\bbowl|\beconomy\b|\bconced/.test(text);
       if (player) return [{ name: isBowling ? 'bowler_stats' : 'batter_stats', innings: null, player }];
     }

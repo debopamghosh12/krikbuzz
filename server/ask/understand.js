@@ -3,7 +3,7 @@
 import { createRateLimit } from '../rate-limit.js';
 import { isHindi } from './hindi.js';
 import { isHopeless, matchKeywords } from './keywords.js';
-import { findPlayer } from './players.js';
+import { findPlayer, playersElsewhere } from './players.js';
 import { QUERY_NAMES } from './queries.js';
 
 const TIMEOUT_MS = 6_000;
@@ -96,9 +96,12 @@ async function askAi(ai, question, teams) {
 // In a Hindi question the AI may write a name in Latin letters.
 function mentions(question, player, players) {
   if (simplify(question).includes(simplify(player))) return true;
-  const meant = findPlayer(player, players).player;
-  return isHindi(question) && Boolean(meant)
-    && question.split(/[\s,?।]+/).some((word) => findPlayer(word, players).player === meant);
+  if (!isHindi(question)) return false;
+  return [players, playersElsewhere(players)].some((known) => {
+    const meant = findPlayer(player, known).player;
+    return Boolean(meant)
+      && question.split(/[\s,?।]+/).some((word) => findPlayer(word, known).player === meant);
+  });
 }
 
 const simplify = (text) => text.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();

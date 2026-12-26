@@ -1,4 +1,5 @@
 // POST /api/matches/:id/ask
+import { isDeepStrictEqual } from 'node:util';
 import { Router } from 'express';
 import { answerQuestion } from '../ask/answer.js';
 import { BALL_QUERIES } from '../ask/queries.js';
@@ -28,16 +29,21 @@ export function createAskRoutes({ pool, jwtSecret, ai, getDetail, ballFirst }) {
       return res.status(429).json({ error: `Too many questions. Try again in ${retryAfter} s` });
     }
 
-    const queries = await understand(question, match.teams);
+    let queries = await understand(question, match.teams);
     await ballFirst(); // the AI may have answered just as a ball is due
     // Read the match after the AI has answered, so the numbers are fresh.
-    const detail = await getDetail(match.id);
+    let { detail, teams } = await getDetail(match.id);
+    if (!isDeepStrictEqual(teams, match.teams)) {
+      // Another match started meanwhile. "Innings 1" may now be another team's.
+      queries = await understand(question, teams);
+      ({ detail, teams } = await getDetail(match.id));
+    }
     const balls = queries?.some((query) => BALL_QUERIES.includes(query.name))
       ? await getBallsSince(pool, match.id, detail.run_start_seq - 1) : [];
     res.json(answerQuestion(queries, {
       detail,
       balls: balls.filter((ball) => ball.seq <= detail.last_seq), // the same moment as detail
-      teams: match.teams,
+      teams,
       question,
     }));
   });
