@@ -4,9 +4,9 @@ A real-time cricket match centre: a demo match that never stops, with six fictio
 
 **Live:** <https://krikbuzz-7g7p.onrender.com>
 
-<img src="docs/screenshots/phone-light-six.png" width="200" alt="Phone, light theme: a six on the scoreboard"> <img src="docs/screenshots/phone-light-predict.png" width="200" alt="Phone: predicting the next over"> <img src="docs/screenshots/phone-dark-scorecard.png" width="200" alt="Phone, dark theme: the scorecard"> <img src="docs/screenshots/phone-voice.png" width="200" alt="Phone: a spoken question and its answer">
+<img src="docs/screenshots/phone-light-six.png" width="200" alt="Phone, light theme: a six on the scoreboard"> <img src="docs/screenshots/phone-light-predict.png" width="200" alt="Phone: predicting the next over"> <img src="docs/screenshots/phone-dark-scorecard.png" width="200" alt="Phone, dark theme: the run charts above the scorecard"> <img src="docs/screenshots/phone-voice.png" width="200" alt="Phone: a spoken question and its answer">
 
-<img src="docs/screenshots/desktop-light-predict.png" width="820" alt="Desktop: the live feed beside predictions and the leaderboard">
+<img src="docs/screenshots/desktop-light-predict.png" width="820" alt="Desktop: the live feed, the run charts and predictions">
 
 ## Try it in 5 minutes
 
@@ -26,7 +26,7 @@ A real-time cricket match centre: a demo match that never stops, with six fictio
 | **M4** | Predictions that lock with the over's first ball, points 10 / 3 / 0, live leaderboard | `server/predictions/` |
 | **M5** | Live chat, 5 messages per 10 seconds, abuse blocked with a 422 | `server/chat/` |
 | **M6** | A line of commentary for every ball, and "Ask the match" | `server/commentary/`, `server/ask/` |
-| **M7** | Mobile-first page, light and dark, keyboard and screen-reader support | `client/src/` |
+| **M7** | Mobile-first page in the batting team's colours, run charts, light and dark, keyboard and screen-reader support | `client/src/` |
 | **G2** | Innings summary with 3 highlights | `server/summary/` |
 | **Bonus** | Voice "Ask the match" in English or Hindi | `client/src/voice.js`, `server/ask/hindi.js` |
 | **Bonus** | Installable app with the last scorecard offline | `client/public/sw.js` |

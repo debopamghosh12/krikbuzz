@@ -32,11 +32,15 @@ On the client, `client/src/liveConnection.js` remembers the seq of the last good
 
 ## The page
 
-- The scoreboard sticks to the top in every section. Its rows have fixed heights, so nothing moves when a ball arrives. Phones and tablets have tabs at the bottom. From 1024 px, the live feed stays on the left and the other sections open beside it.
+- The page wears the colours of the team that is batting, and at the end of the winner. `teams.js` holds each team's colours and badge as CSS variables, and a test checks that every text on them has a contrast of at least 4.5:1. Everything else is neutral.
+- The scoreboard has rows with fixed heights, so nothing moves when a ball arrives. When it scrolls away, a slim bar with the score lies over the top of the page.
+- On phones and tablets, tabs are at the bottom and the full scoreboard belongs to Live. The other sections lie over it, below the slim bar, and scroll by themselves, so every tab stays where it was. From 1024 px, the live feed stays on the left and the other sections open beside it. From 1280 px, the charts stand in between.
+- A four, six or wicket takes over the scoreboard for 1.2 seconds (`BigMoment.jsx`), on phones in another tab only the slim bar. `freshness.js` tells a live ball from a replayed one, so nothing plays for the balls missed while away.
+- The two charts are plain SVG (`Charts.jsx`). `useRunBalls.js` loads the balls of the match once, when a chart is first on the screen, and then adds the live balls. Only the innings being played is in colour. The other one is grey and an outline or dashed, because some teams' colours look alike to many people. Screen readers get the numbers as text.
 - Each ball carries the score but not the batters' and bowler's figures. `scorecardState.js` works those out between two requests for the match, and a test compares it with the real engine for every ball of all 12 scripts.
 - Screen readers hear wickets, over results and connection changes, not every ball. Light and dark follow the system, and animations stop with "reduce motion".
-- The build compresses the assets once, and `server/client-files.js` sends them that way: 66 KB of JavaScript instead of 247 KB, at no CPU cost.
-- The scoreboard numbers use the font Teko (Open Font License), built into the stylesheet.
+- The build compresses the assets once, and `server/client-files.js` sends them that way: 80 KB of JavaScript and CSS instead of 298 KB, at no CPU cost.
+- Scores and headings use the font Big Shoulders Display (Open Font License), a 13 KB file. Other text uses the font of the device.
 
 ## Retention
 
