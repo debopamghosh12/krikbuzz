@@ -173,10 +173,16 @@ export function createHub(pool, events) {
     socket.send(data, { binary: false }, onSent);
   }
 
-  // Sends any other message to everyone watching a match, straight away.
-  function broadcast(matchId, message) {
-    const data = encode(message);
-    for (const client of rooms.get(matchId)?.clients ?? []) send(client, data);
+  // Sends other messages to everyone watching a match, straight away. Several
+  // messages leave in one write per client, which is far cheaper than one each.
+  function broadcast(matchId, ...messages) {
+    const data = messages.map(encode);
+    for (const client of rooms.get(matchId)?.clients ?? []) {
+      const connection = client.socket._socket; // the TCP socket, null once closed
+      connection?.cork();
+      for (const bytes of data) send(client, bytes);
+      connection?.uncork();
+    }
   }
 
   function clientCount() {

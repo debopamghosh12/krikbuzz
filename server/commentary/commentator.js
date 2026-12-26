@@ -10,7 +10,6 @@
 //                  queue. Lines that pass our checks replace the templates.
 //
 // If the AI hangs, fails or answers nonsense, the templates simply stay.
-import { setImmediate as nextTurn } from 'node:timers/promises';
 import {
   findBallsWithoutLine, getCachedLines, saveAiLines, saveLines,
 } from '../db/commentary.js';
@@ -59,7 +58,7 @@ export function createCommentator({ pool, events, hub, ai, batchEveryMs = 40_000
     const lines = balls.map(({ seq, facts, hash }) => (cached.has(hash)
       ? { seq, text: cached.get(hash), source: 'ai' }
       : { seq, text: templateLine(facts), source: 'template' }));
-    await announce(match_id, await saveLines(pool, match_id, lines));
+    announce(match_id, await saveLines(pool, match_id, lines));
 
     queue.push(...balls.filter((ball) => !cached.has(ball.hash)));
     queue = queue.slice(-MAX_QUEUE); // drops the oldest
@@ -88,11 +87,8 @@ export function createCommentator({ pool, events, hub, ai, batchEveryMs = 40_000
     }
   }
 
-  async function announce(matchId, lines) {
-    for (const line of lines) {
-      hub.broadcast(matchId, { type: 'commentary', ...line });
-      await nextTurn(); // let a live ball go first
-    }
+  function announce(matchId, lines) {
+    if (lines.length > 0) hub.broadcast(matchId, ...lines.map((line) => ({ type: 'commentary', ...line })));
   }
 
   return {
