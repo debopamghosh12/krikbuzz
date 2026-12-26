@@ -55,6 +55,7 @@ const TEAMS = {
     flood: '#16181d', on: '#ffffff', accent: '#c6f432', onAccent: '#16181d',
     base: '#16181d', glow: '#2c313b', shade: '#ffffff0d',
     link: ['#16181d', '#c6f432'],
+    darkBorder: '#c6f432', // around the flood on a dark card, which is nearly the same colour
     badge: 'M24 1L30 9L39 9L39 18L47 24L39 30L39 39L30 39L24 47L18 39L9 39L9 30L1 24L9 18L9 9L18 9Z', // a scaly star
     lettersAt: [24, 24],
   },
@@ -74,10 +75,11 @@ export const lookOf = (team) => TEAMS[team] ?? NO_TEAM;
 
 // The colours as CSS variables, for the style of an element with class "themed".
 export function themeOf(team) {
-  const { flood, on, accent, onAccent, base, glow, shade, link } = lookOf(team);
+  const { flood, on, accent, onAccent, base, glow, shade, link, darkBorder } = lookOf(team);
   return {
     '--flood': flood, '--on': on, '--accent': accent, '--on-accent': onAccent,
     '--base': base, '--glow': glow, '--shade': shade,
     '--link-light': link[0], '--link-dark': link[1],
+    '--dark-border': darkBorder ?? 'transparent',
   };
 }

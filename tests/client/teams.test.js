@@ -42,6 +42,15 @@ test.each([...TEAMS.map(({ name }) => name), 'an unknown team'])('%s: all text i
   for (const page of DARK) expect(contrast(link[1], page), `link on ${page}`).toBeGreaterThanOrEqual(4.5);
 });
 
+test('the Gharials have a border that shows their highlighted row on a dark card', () => {
+  const border = themeOf('Guwahati Gharials')['--dark-border'];
+  expect(border).toBe('#c6f432');
+  for (const colour of ['#15171e', lookOf('Guwahati Gharials').flood]) {
+    expect(contrast(border, colour)).toBeGreaterThanOrEqual(3);
+  }
+  expect(themeOf('Kolkata Comets')['--dark-border']).toBe('transparent');
+});
+
 test('the theme gives every colour a value', () => {
   expect(Object.values(themeOf('Kolkata Comets'))).not.toContain(undefined);
   expect(themeOf(undefined)['--flood']).toBe(lookOf('an unknown team').flood);

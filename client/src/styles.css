@@ -45,6 +45,11 @@
     --link: var(--link-dark);
     --tint: #20232d;
   }
+
+  /* For a flood that hardly differs from the card. */
+  .side.won {
+    box-shadow: inset 0 0 0 2px var(--dark-border);
+  }
 }
 
 * {
