@@ -322,34 +322,40 @@ async function checkPredictions(users) {
   });
 
   // One user for each bucket, so whatever the over brings is checked for all.
+  // Every accepted prediction is noted, because its points will count.
+  const accepted = []; // { user, bucket, innings, over, run_id, seq }
   const target = await check('one prediction per fan per over, also with 5 at the same moment', async () => {
     for (let attempt = 1; ; attempt += 1) {
       const next = await nextOver();
       const answers = await Promise.all(Array.from({ length: 5 }, () => predict(users[0], { ...next, bucket: BUCKETS[0] })));
-      const accepted = answers.filter((res) => res.status === 200 || res.status === 201).length;
+      const successes = answers.filter((res) => res.status < 300).length;
       const others = await Promise.all([1, 2].map((i) => predict(users[i], { ...next, bucket: BUCKETS[i] })));
-      if (accepted === 1 && others.every((res) => res.status < 300)) return next;
-      expect(accepted <= 1, `${accepted} of 5 were accepted`);
+      [successes > 0, ...others.map((res) => res.status < 300)].forEach((ok, i) => {
+        if (ok) accepted.push({ user: i, bucket: i, ...next });
+      });
+      if (successes === 1 && others.every((res) => res.status < 300)) return next;
+      expect(successes <= 1, `${successes} of 5 were accepted`);
       // The over may have started just before we asked. Then try the next one.
-      expect(attempt < 4, `${accepted} of 5 were accepted, the others got ${others.map((res) => res.status)}`);
+      expect(attempt < 4, `${successes} of 5 were accepted, the others got ${others.map((res) => res.status)}`);
     }
   });
   if (!target) return;
 
   await check('after the over: 10 points for the right bucket, 3 for the next one, on the leaderboard', async () => {
-    const isTarget = (b) => b.run_id === target.run_id && b.innings === target.innings && b.over === target.over;
+    const inOver = (b, p) => b.run_id === p.run_id && b.innings === p.innings && b.over === p.over;
     const isLater = (b) => b.run_id > target.run_id || (b.run_id === target.run_id
       && (b.innings > target.innings || (b.innings === target.innings && b.over > target.over)));
     // Long enough for the rest of this over and the whole next one.
     const balls = await until(async () => {
-      const recent = await getBalls(target.seq);
+      const recent = await getBalls(accepted[0].seq);
       return recent.some(isLater) && recent;
     }, 'the over to end', 120_000);
-    const over = balls.filter(isTarget);
-    expect(over.length > 0, 'the innings ended before this over, please run the check again');
-    const runs = over.reduce((sum, b) => sum + b.runs, 0);
+    const runsOf = (p) => balls.filter((b) => inOver(b, p)).reduce((sum, b) => sum + b.runs, 0);
+    expect(balls.some((b) => inOver(b, target)), 'the innings ended before this over, please run the check again');
+    const runs = runsOf(target);
     const right = bucketOf(runs);
-    const expected = BUCKETS.map((_, i) => ({ 0: 10, 1: 3 }[Math.abs(i - right)] ?? 0));
+    const pointsFor = (p) => ({ 0: 10, 1: 3 }[Math.abs(p.bucket - bucketOf(runsOf(p)))] ?? 0);
+    const expected = users.map((_, i) => accepted.filter((p) => p.user === i).reduce((sum, p) => sum + pointsFor(p), 0));
     let points;
     await until(async () => {
       const { leaderboard } = (await call(`${MATCH}/leaderboard`)).body;
