@@ -49,8 +49,8 @@ flowchart LR
   end
   DB[("Postgres")]
   AI["Gemini, Groq<br/>optional"]
-  Sim -- "1. store the ball" --> DB
-  Sim -- "2. announce it" --> Hub
+  Sim -- "first: store the ball" --> DB
+  Sim -- "then: announce it" --> Hub
   Sim -- "over or ball done" --> Words
   Hub == "balls, live and missed" ==> Page
   Words -- "results and text" --> Hub
