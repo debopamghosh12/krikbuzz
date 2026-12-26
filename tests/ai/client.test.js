@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createBudget } from '../../server/ai/budget.js';
 import { createAi, warmUpAi } from '../../server/ai/client.js';
 import { loadAiConfig } from '../../server/config.js';
@@ -6,6 +6,13 @@ import { aiSettings, startFakeAi } from '../helpers/fake-ai.js';
 
 let fake;
 let errors;
+// The first fetch of a process loads a lot of code, which can take longer than the
+// short time limits below. The server warms up at startup for the same reason.
+beforeAll(async () => {
+  const first = await startFakeAi(() => ({}));
+  await fetch(first.settings.gemini.baseUrl).catch(() => {});
+  await first.close();
+});
 beforeEach(async () => {
   fake = await startFakeAi(() => ({ word: 'hello' }));
   errors = vi.spyOn(console, 'error').mockImplementation(() => {});
