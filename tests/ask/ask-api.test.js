@@ -269,3 +269,14 @@ it('20 questions a minute for each user, and for each address without a login', 
   expect(await visitor('203.0.113.6')).toBe(200);
   expect((await from('203.0.113.5, 172.70.1.1')).headers.get('retry-after')).toMatch(/^\d+$/);
 });
+
+it('a question in Hindi letters, as speech recognition writes it', async () => {
+  await start();
+  const menon = 'K. Menon has made 4 runs off 1 ball, with 1 four and 0 sixes. Strike rate 400. Out: run out (G. Iyer).';
+  const hindi = 'मेनन ने कितने रन बनाए?';
+  for (const [i, player] of ['मेनन', 'Menon'].entries()) {
+    expect((await askAs(query('batter_stats', { player }), `${hindi} ${'?'.repeat(i)}`)).answer).toBe(menon);
+  }
+  // A name that was not said is still refused.
+  expect((await askAs(query('batter_stats', { player: 'Bose' }), 'मेनन का स्कोर?')).source).toBe('refused');
+});

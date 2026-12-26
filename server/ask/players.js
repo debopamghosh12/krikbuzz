@@ -1,12 +1,14 @@
 // Finds the player someone means: "K. Menon", "Menon", "menon's" or "Mennon".
+// A name in Hindi letters works too.
 // It never guesses: with no match or several, the caller must say so.
+import { toLatin } from './hindi.js';
 
 const lettersOnly = (text) => text.toLowerCase().replace(/['’]s\b/g, '').replace(/[^a-z0-9 ]+/g, ' ')
   .split(' ').filter(Boolean);
 
 // players: names such as "K. Menon". Returns { player } or { problem }, a sentence.
 export function findPlayer(text, players) {
-  const words = lettersOnly(text);
+  const words = lettersOnly(toLatin(text));
   const surname = words.at(-1) ?? '';
   const candidates = players.map((player) => {
     const [initial, last] = [lettersOnly(player)[0], lettersOnly(player).at(-1)];

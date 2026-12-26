@@ -3,6 +3,7 @@
 // and no AI is involved, so a number cannot be invented.
 import { count, wicketText, whatHappened, factsOf } from '../commentary/facts.js';
 import { wordsToDigits } from '../numbers.js';
+import { hindiOver } from './hindi.js';
 import { findPlayer } from './players.js';
 
 export const REFUSAL = "I can only answer from this match's scorecard. You can ask about the score, "
@@ -171,7 +172,7 @@ function overText(detail, balls, innings, over) {
 function overIn(question) {
   const text = wordsToDigits(question.toLowerCase());
   const [, a, b] = /\bover (?:number |no\.? ?)?(\d+)\b|\b(\d+)th over\b/.exec(text) ?? [];
-  const over = Number(a ?? b);
+  const over = Number(a ?? b ?? hindiOver(question));
   return over >= 1 && over <= 20 ? over : null;
 }
 
