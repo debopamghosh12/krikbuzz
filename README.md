@@ -112,7 +112,7 @@ npm run ai:check                                      # real AI calls, needs key
 npm run loadtest -- --url http://localhost:3000 --clients 50 --seconds 120 --churn 10
 ```
 
-Connects all the clients first, then makes `--churn` of them drop without warning and reconnect, and compares what each one received with `GET /balls`. It passes only if deliveries equal balls x clients, no ball is missing, repeated, changed or out of order, every live ball arrives within 1 second, and nobody is disconnected unexpectedly. Every failed or lost connection is printed with its time (UTC) and its reason, an HTTP status or an error code. `--runs 5` repeats the test and ends with one summary line per run.
+Connects all the clients first, then makes `--churn` of them drop without warning and reconnect, and compares what each one received with `GET /balls`. It passes only if deliveries equal balls x clients, no ball is missing, repeated, changed or out of order, every live ball arrives within 1 second, and nobody is disconnected unexpectedly. Every failed or lost connection is printed with its time (UTC) and its reason, an HTTP status or an error code. A failed one also shows the last stage it reached: DNS, TCP, TLS, waiting for the WebSocket reply, or waiting for `hello`. `--runs 5` repeats the test and ends with one summary line per run.
 
 `--signups 20` also makes 20 new users sign up at once half-way. They stay in the database.
 

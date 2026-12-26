@@ -13,7 +13,9 @@
 //
 // Every client is connected before the measured period starts, and connected
 // again before it ends. So deliveries must equal balls x clients exactly.
+// The time to open runs from the first attempt until hello, retries included.
 import { randomUUID } from 'node:crypto';
+import { isIP } from 'node:net';
 import { setTimeout as pause } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import { WebSocket } from 'ws';
@@ -63,6 +65,7 @@ function createClient(run) {
     plannedDrops: 0,
     lostConnections: 0, // closed without us asking
     failedConnects: 0,
+    openedAfter: null, // ms from the first attempt until hello, retries included
     token: null, // only with --predict, --chat or --ask
   };
 }
@@ -74,11 +77,19 @@ function open(client) {
   url.searchParams.set('matchId', MATCH_ID);
   if (client.lastSeq !== null) url.searchParams.set('since', client.lastSeq);
 
-  const socket = new WebSocket(url, { handshakeTimeout: 15_000 });
+  let stage;
+  const socket = new WebSocket(url, {
+    handshakeTimeout: 15_000,
+    finishRequest(request) {
+      watchStages(request, url, (reached) => { stage = reached; });
+      request.end();
+    },
+  });
   client.socket = socket;
   const startedAt = Date.now();
   let liveAfter = null;
 
+  socket.on('open', () => { stage = 'waiting for hello'; });
   socket.on('message', (data) => {
     const arrivedAt = Date.now();
     const text = data.toString();
@@ -88,6 +99,7 @@ function open(client) {
       liveAfter = message.last_seq;
       client.lastSeq ??= message.last_seq;
       client.connected = true;
+      client.openedAfter ??= arrivedAt - run.startedAt;
     } else if (message.type === 'ball') {
       client.lastSeq = message.seq;
       client.balls.push({
@@ -119,11 +131,24 @@ function open(client) {
     if (client.socket !== socket) return; // we dropped it on purpose
     client.connected = false;
     if (!run.active) return;
-    if (liveAfter === null) client.failedConnects += 1;
+    const failed = liveAfter === null;
+    if (failed) client.failedConnects += 1;
     else client.lostConnections += 1;
-    console.log(`${time(Date.now())} ${liveAfter === null ? 'Failed connect' : 'Lost connection'}: ${reasonOf(error, code)}, `
-      + `${ms(Date.now() - startedAt)} after opening it`);
+    console.log(`${time(Date.now())} ${failed ? 'Failed connect' : 'Lost connection'}: ${reasonOf(error, code)}, `
+      + `${ms(Date.now() - startedAt)} after opening it${failed ? `, last stage: ${stage}` : ''}`);
     setTimeout(() => run.active && open(client), 1_000);
+  });
+}
+
+// Reports the stage a new connection is in, so that a failure shows where it
+// got stuck: DNS, TCP, TLS (https only) or waiting for the WebSocket reply.
+function watchStages(request, url, report) {
+  const isAddress = isIP(url.hostname.replace(/^\[|\]$/g, '')) !== 0; // no DNS needed
+  report(isAddress ? 'TCP' : 'DNS');
+  request.on('socket', (socket) => {
+    socket.on('lookup', (err) => { if (!err) report('TCP'); });
+    socket.on('connect', () => report(url.protocol === 'wss:' ? 'TLS' : 'waiting for the WebSocket reply'));
+    socket.on('secureConnect', () => report('waiting for the WebSocket reply'));
   });
 }
 
@@ -238,6 +263,7 @@ async function measureClock(client) {
 async function runTest() {
   const run = {
     active: true,
+    startedAt: null, // when the clients started connecting
     clock: { offset: 0, roundTrip: Infinity },
     predictions: [], // requests: { status, took }
     reads: [],
@@ -250,9 +276,12 @@ async function runTest() {
   const clients = Array.from({ length: clientCount }, () => createClient(run));
   try {
     if (options.predict || options.chat || options.ask) await logEveryoneIn(clients);
+    run.startedAt = Date.now();
     clients.forEach(open);
     await waitUntil(() => clients.every((c) => c.connected), CONNECT_LIMIT_MS);
-    console.log(`Connected ${clients.filter((c) => c.connected).length} of ${clientCount}`);
+    const openTimes = clients.map((c) => c.openedAfter).filter((t) => t !== null).sort((a, b) => a - b);
+    console.log(`Connected ${clients.filter((c) => c.connected).length} of ${clientCount}. Time to open, retries included: `
+      + `p50 ${ms(percentile(openTimes, 0.5))}, p95 ${ms(percentile(openTimes, 0.95))}, slowest ${ms(openTimes.at(-1))}`);
 
     // Everyone is here. Count from the next ball on, the same for all clients.
     const startSeq = await getLastSeq();
