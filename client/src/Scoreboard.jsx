@@ -1,6 +1,6 @@
 import { groupByOver } from './matchState.js';
 
-export default function Scoreboard({ match, balls }) {
+export default function Scoreboard({ match, balls, lines }) {
   const { teams, batting_team, score, target, result } = match;
   return (
     <section className="card">
@@ -15,20 +15,24 @@ export default function Scoreboard({ match, balls }) {
       </p>
       {result && <p className="result">{result.text}</p>}
 
-      <h3>Ball by ball, newest first</h3>
+      <h3 id="feed-title">Ball by ball, newest first</h3>
       {balls.length === 0 && <p>Waiting for the first ball…</p>}
-      {groupByOver(balls).map((over) => (
-        <div key={over.key} className="over">
-          <h4>Innings {over.innings}, over {over.over}</h4>
-          <ol className="balls">
-            {over.balls.map((ball) => (
-              <li key={ball.seq} data-seq={ball.seq} className={ball.wicket ? 'wicket' : undefined}>
-                {ballLabel(ball)}
-              </li>
-            ))}
-          </ol>
-        </div>
-      ))}
+      <div className="feed" tabIndex={0} role="region" aria-labelledby="feed-title">
+        {groupByOver(balls).map((over) => (
+          <div key={over.key} className="over">
+            <h4>Innings {over.innings}, over {over.over}</h4>
+            <ol className="balls">
+              {over.balls.map((ball) => (
+                <li key={ball.seq} data-seq={ball.seq}>
+                  <span className={ball.wicket ? 'ball wicket' : 'ball'}>{ballLabel(ball)}</span>
+                  {/* The space is there before the text is, so nothing moves. */}
+                  <span className="commentary">{lines[ball.seq]?.text}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        ))}
+      </div>
     </section>
   );
 }

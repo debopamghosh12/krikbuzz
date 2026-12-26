@@ -1,8 +1,10 @@
+import Ask from './Ask.jsx';
 import AuthPanel from './AuthPanel.jsx';
 import Chat from './Chat.jsx';
 import Leaderboard from './Leaderboard.jsx';
 import Predictions from './Predictions.jsx';
 import Scoreboard from './Scoreboard.jsx';
+import { useCommentary } from './useCommentary.js';
 import { useLiveMatch } from './useLiveMatch.js';
 import { useSession } from './useSession.js';
 
@@ -17,6 +19,9 @@ const STATUS_TEXT = {
 export default function App() {
   const { data, status, problem, news, overResult, subscribe } = useLiveMatch('demo');
   const session = useSession();
+  const lines = useCommentary({
+    matchId: 'demo', balls: data?.balls ?? [], isLive: status === 'live', subscribe,
+  });
   const online = status === 'connecting' || status === 'live';
 
   return (
@@ -31,7 +36,8 @@ export default function App() {
               and wickets, but not every ball. */}
           <p className={`status ${status}`} role="status">{STATUS_TEXT[status]}</p>
           <p className="visually-hidden" role="status">{news}</p>
-          <Scoreboard match={data.match} balls={data.balls} />
+          <Scoreboard match={data.match} balls={data.balls} lines={lines} />
+          <Ask matchId={data.match.id} session={session} />
           <Predictions
             key={session.user?.id}
             match={data.match}
