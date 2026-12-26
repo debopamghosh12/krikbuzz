@@ -5,3 +5,8 @@ export function parseSince(text) {
   const value = Number(text);
   return Number.isSafeInteger(value) ? value : null;
 }
+
+// The same for the number of a run, which starts at 1.
+export function parseRunId(text) {
+  return parseSince(text) || null;
+}

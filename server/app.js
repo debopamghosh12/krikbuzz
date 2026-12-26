@@ -8,13 +8,14 @@ import { TooBusyError } from './queue.js';
 import { createAskRoutes } from './routes/ask.js';
 import { createAuthRoutes } from './routes/auth.js';
 import { createChatRoutes } from './routes/chat.js';
+import { createHistoryRoutes } from './routes/history.js';
 import { createMatchRoutes } from './routes/matches.js';
 import { createPredictionRoutes } from './routes/predictions.js';
 
 const CLIENT_DIR = fileURLToPath(new URL('../client/dist', import.meta.url));
 
 // ballFirst: see ball-first.js.
-export function createApp({ pool, jwtSecret, simulator, hub, ai, ballFirst }) {
+export function createApp({ pool, jwtSecret, simulator, events, hub, ai, ballFirst }) {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', TRUSTED_PROXIES); // makes req.ip the visitor's address
@@ -28,6 +29,7 @@ export function createApp({ pool, jwtSecret, simulator, hub, ai, ballFirst }) {
   app.use('/api', express.json({ limit: '10kb' }));
   app.use('/api/auth', createAuthRoutes(pool, jwtSecret));
   app.use('/api/matches', createMatchRoutes({ pool, jwtSecret, simulator, getDetail }));
+  app.use('/api/matches', createHistoryRoutes({ pool, events, ballFirst }));
   app.use('/api/matches', createPredictionRoutes(pool, jwtSecret));
   app.use('/api/matches', createChatRoutes({ pool, jwtSecret, hub, ai, ballFirst }));
   app.use('/api/matches', createAskRoutes({ pool, jwtSecret, ai, getDetail, ballFirst }));
