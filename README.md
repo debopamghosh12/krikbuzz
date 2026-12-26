@@ -30,6 +30,7 @@ A real-time cricket match centre: a demo match that never stops, with six fictio
 | **G2** | Innings summary with 3 highlights | `server/summary/` |
 | **Bonus** | Voice "Ask the match" in English or Hindi | `client/src/voice.js`, `server/ask/hindi.js` |
 | **Bonus** | Installable app with the last scorecard offline | `client/public/sw.js` |
+| **Extra** | The last 5 finished matches with their full scorecards | `server/match-history.js`, `client/src/RecentMatches.jsx` |
 
 Not built: G1 (two instances with Redis) and push notifications. Two instances can run together during a deploy, see [the walkthrough](docs/WALKTHROUGH.md).
 

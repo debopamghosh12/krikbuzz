@@ -197,7 +197,7 @@ Every error returns `{ "error": "Human-readable message" }`.
 | 400 | Invalid input, including a `since` that is not an integer of 0 or more |
 | 401 | Missing or invalid token |
 | 403 | Logged in without the required role |
-| 404 | Unknown match or unknown `/api` route |
+| 404 | Unknown match, unknown `/api` route, or a match that is not in the history (B19) |
 | 409 | Email already used, duplicate prediction, or prediction for an over that has started |
 | 422 | Chat message blocked by moderation |
 | 429 | Too many failed logins, chat messages or questions |
@@ -371,8 +371,8 @@ A message is `{ "id": 12, "user_id": 7, "name": "Asha", "text": "What a shot!", 
 
 ## B17. Offline
 
-- The service worker saves only `/`, its assets and icons, `GET /api/matches` and `GET /api/matches/:id`. It uses them only when the server cannot be reached or answers with a 5xx.
-- A saved match has the extra response header `x-saved-at`, an ISO time. The server never sends it.
+- The service worker saves only `/`, its assets and icons, `GET /api/matches`, `GET /api/matches/:id` and `GET /api/matches/:id/history`. It uses them only when the server cannot be reached or answers with a 5xx.
+- A saved API answer has the extra response header `x-saved-at`, an ISO time. The server never sends it.
 
 ## B18. Teams and fixtures
 
@@ -382,3 +382,33 @@ A message is `{ "id": 12, "user_id": 7, "name": "Asha", "text": "What a shot!", 
 - The fields of a ball have not changed, and a ball does not name its teams. When `run_id` changes, a client must read `GET /api/matches/:id` before it shows the new score.
 - `TEAM_VARIETY=off` gives new runs the teams in `matches.teams`. A run in progress keeps its teams.
 - Ask answers a question about a player of another team with "K. Menon plays for Kolkata Comets and is not in this match.", and `source` is `"refused"`.
+
+## B19. Match history
+
+`GET /api/matches/:id/history` returns the finished runs whose balls are still stored, newest first, at most 5:
+
+```json
+{
+  "history": [
+    {
+      "run_id": 41,
+      "teams": ["Kolkata Comets", "Mumbai Mariners"],
+      "innings": [
+        { "runs": 155, "wickets": 6, "overs": "20.0" },
+        { "runs": 131, "wickets": 10, "overs": "18.2" }
+      ],
+      "result": { "winner": "Kolkata Comets", "text": "Kolkata Comets won by 24 runs" },
+      "finished_at": "2026-12-26T15:30:00.000Z"
+    }
+  ]
+}
+```
+
+- A run is finished when the first ball of the next run is stored. So the current run is never in the list, not even with its result.
+- `teams` are in batting order, and `innings[0]` is the innings of `teams[0]`. `finished_at` is the `created_at` of the run's last ball.
+- A run with a missing ball is left out.
+
+`GET /api/matches/:id/history/:runId` returns `{ "scorecard": { "innings": [...] } }`, the same `scorecard` as in B4, rebuilt from the run's balls.
+
+- `400`: `runId` is not an integer of 1 or more. `404`: the run is not in the list, because it is unknown, not finished or deleted.
+- Both answers are kept in memory: the list until a new run starts, a scorecard until its run leaves the list.
