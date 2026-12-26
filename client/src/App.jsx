@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import Ask from './Ask.jsx';
 import Board from './Board.jsx';
+import Charts from './Charts.jsx';
 import Chat from './Chat.jsx';
 import Leaderboard from './Leaderboard.jsx';
 import LiveFeed from './LiveFeed.jsx';
@@ -15,6 +16,7 @@ import { useKeyboard } from './useKeyboard.js';
 import { useLiveMatch } from './useLiveMatch.js';
 import { useMediaQuery } from './useMediaQuery.js';
 import { useSummaries } from './useSummaries.js';
+import { useRunBalls } from './useRunBalls.js';
 import { useSession } from './useSession.js';
 
 const TABS = [
@@ -37,8 +39,12 @@ export default function App() {
 
   const summaries = useSummaries({ matchId: 'demo', isLive: status === 'live', subscribe });
 
+  const run = useRunBalls(data?.savedAt ? undefined : data?.match, data?.balls);
+
   // A wide screen always shows the live feed, next to one of the other sections.
   const isWide = useMediaQuery('(min-width: 64rem)');
+  // With even more room, the charts stand between the two.
+  const isWidest = useMediaQuery('(min-width: 80rem)');
   const tabs = isWide ? TABS.slice(1) : TABS;
   const selected = tabs.some((t) => t.id === tab) ? tab : tabs[0].id;
   const online = status === 'connecting' || status === 'live';
@@ -111,9 +117,17 @@ export default function App() {
             {data ? feed(data) : <p className="empty">{problem ?? 'Loading the match…'}</p>}
           </section>
         )}
+        {isWidest && data && !data.savedAt && (
+          <section className="chart-column" aria-label="Charts"><Charts match={data.match} run={run} /></section>
+        )}
         <TabList tabs={tabs} selected={selected} onSelect={setTab} />
         {!isWide && section('live', feed)}
-        {section('scorecard', ({ match }) => <Scorecard match={match} summaries={summaries} />)}
+        {section('scorecard', ({ match, savedAt }) => (
+          <>
+            {!isWidest && !savedAt && <Charts match={match} run={run} isVisible={selected === 'scorecard'} />}
+            <Scorecard match={match} summaries={summaries} />
+          </>
+        ))}
         {section('predict', ({ match, balls }) => (
           <>
             <Predictions

@@ -1,25 +1,43 @@
+import { useState } from 'react';
+import Badge from './Badge.jsx';
 import Summary from './Summary.jsx';
 import { summaryKey } from './summaryState.js';
 
-// Both innings in full.
+// One innings at a time: the one being played, until the user picks the other.
 export default function Scorecard({ match, summaries }) {
-  const { teams, innings: current, result } = match;
-  return teams.map((team, index) => {
-    const innings = match.scorecard.innings[index];
-    const summary = summaries[summaryKey({ run_id: match.run_id, innings: index + 1 })];
-    return (
-      <section key={team} className="innings">
-        <h2>
-          {team}
-          {innings && <small>{innings.runs}/{innings.wickets} ({innings.overs} ov)</small>}
-        </h2>
-        {summary && <Summary summary={summary} />}
-        {innings
-          ? <Innings innings={innings} isNow={current === index + 1 && !result} />
-          : <p className="empty">Yet to bat. Their innings starts when this one ends.</p>}
-      </section>
-    );
-  });
+  const { teams, run_id: runId, innings: current, result } = match;
+  const scene = `${runId}-${current}`;
+  const [choice, setChoice] = useState({ scene, innings: current });
+  const shown = choice.scene === scene ? choice.innings : current; // a new innings starts afresh
+  const innings = match.scorecard.innings[shown - 1];
+  const summary = summaries[summaryKey({ run_id: runId, innings: shown })];
+  return (
+    <section className="innings">
+      <div className="switch" role="group" aria-label="Innings">
+        {teams.map((team, i) => {
+          const { runs, wickets } = match.scorecard.innings[i] ?? {};
+          return (
+            <button
+              key={team}
+              type="button"
+              aria-pressed={shown === i + 1}
+              onClick={() => setChoice({ scene, innings: i + 1 })}
+            >
+              {team} <b>{runs === undefined ? 'Yet to bat' : `${runs}/${wickets}`}</b>
+            </button>
+          );
+        })}
+      </div>
+      <h2>
+        <span><Badge team={teams[shown - 1]} solid /> {teams[shown - 1]}</span>
+        {innings && <small>{innings.runs}/{innings.wickets} ({innings.overs} ov)</small>}
+      </h2>
+      {summary && <Summary summary={summary} />}
+      {innings
+        ? <Innings innings={innings} isNow={current === shown && !result} />
+        : <p className="empty">Yet to bat. Their innings starts when this one ends.</p>}
+    </section>
+  );
 }
 
 function Innings({ innings, isNow }) {
