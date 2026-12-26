@@ -112,6 +112,8 @@ function wicketFits(words, { wicket, batter, bowler }) {
     if (pattern.test(words) !== (kind === wicket.kind)) return false;
   }
   if (/\b(not out|survives?)\b/.test(words)) return false;
+  // "Out for 0" is about the batter's whole innings, and we only know this ball.
+  if (/\b(for|on|without|scored?|scores|makes|made) (0|\d+|nothing|no runs?|scoring)\b(?!\/)|\bscoreless\b/.test(words.replace(/\d+ for \d+/g, ''))) return false;
 
   // Who is out: named, and nobody else is said to be out.
   const out = wicket.player_out === batter ? '§batter' : '§out';

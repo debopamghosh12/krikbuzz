@@ -38,6 +38,7 @@ it.each([
   ['leg bye', LEG_BYE, 'Menon scampers through for 1 leg bye off Pillai.'],
   ['caught', CAUGHT, 'Menon is caught by Roy, and Pillai has his man!'],
   ['bowled', BOWLED, 'Pillai strikes, Menon is bowled!'],
+  ['bowled', BOWLED, 'Pillai strikes, Menon is bowled, 97 for 3!'],
   ['run out', RUN_OUT, 'Menon gets 1 run but Khan is run out by Iyer!'],
 ])('accepts a true line: %s', (_name, ball, line) => {
   expect(isLineValid(line, ball, PLAYERS)).toBe(true);
@@ -67,6 +68,8 @@ describe('rejects', () => {
     ['the wrong fielder', CAUGHT, 'Menon is caught by Pillai!'],
     ['the wrong player out', RUN_OUT, 'Menon gets 1 but is run out by Iyer, Khan watches.'],
     ['the bowler out', BOWLED, 'Pillai is bowled, Menon wins it.'],
+    ['a batter\'s total we do not know', BOWLED, 'Pillai strikes, Menon is bowled for 0!'],
+    ['the same in words', CAUGHT, 'Menon is caught by Roy without scoring!'],
     ['roles swapped', ONE, 'Menon to Pillai, 1 run.'],
     ['a player of the match who was not there', FOUR, 'Rao hits Pillai for four!'],
     ['a real player', FOUR, 'Kohli hits Pillai for four!'],
