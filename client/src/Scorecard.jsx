@@ -1,14 +1,19 @@
+import Summary from './Summary.jsx';
+import { summaryKey } from './summaryState.js';
+
 // Both innings in full.
-export default function Scorecard({ match }) {
+export default function Scorecard({ match, summaries }) {
   const { teams, innings: current, result } = match;
   return teams.map((team, index) => {
     const innings = match.scorecard.innings[index];
+    const summary = summaries[summaryKey({ run_id: match.run_id, innings: index + 1 })];
     return (
       <section key={team} className="innings">
         <h2>
           {team}
           {innings && <small>{innings.runs}/{innings.wickets} ({innings.overs} ov)</small>}
         </h2>
+        {summary && <Summary summary={summary} />}
         {innings
           ? <Innings innings={innings} isNow={current === index + 1 && !result} />
           : <p className="empty">Yet to bat. Their innings starts when this one ends.</p>}

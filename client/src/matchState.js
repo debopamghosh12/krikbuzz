@@ -68,13 +68,14 @@ export function eventOf({ wicket, batter_runs }) {
   return { 4: 'four', 6: 'six' }[batter_runs] ?? null;
 }
 
-// [{ key, innings, over, balls }], newest over first, newest ball first.
+// [{ key, inningsKey, innings, over, balls }], newest over first, newest ball first.
 export function groupByOver(balls) {
   const overs = [];
   for (const ball of balls) {
     const key = `${ball.run_id}-${ball.innings}-${ball.over}`;
     if (overs[0]?.key !== key) {
-      overs.unshift({ key, innings: ball.innings, over: ball.over, balls: [] });
+      const inningsKey = `${ball.run_id}-${ball.innings}`;
+      overs.unshift({ key, inningsKey, innings: ball.innings, over: ball.over, balls: [] });
     }
     overs[0].balls.unshift(ball);
   }

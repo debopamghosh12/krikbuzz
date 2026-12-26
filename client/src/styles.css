@@ -98,7 +98,8 @@ h3 {
 }
 
 button,
-input {
+input,
+select {
   min-height: 2.75rem; /* 44 px, a finger */
   padding: 0.5rem 0.875rem;
   font: inherit;
@@ -129,6 +130,12 @@ button[type='submit']:disabled {
   color: var(--soft);
   background: var(--page);
   border-color: var(--line);
+}
+
+select {
+  color: var(--ink);
+  background: var(--card);
+  border: 1px solid var(--soft);
 }
 
 input {
@@ -231,7 +238,7 @@ h1 {
   position: relative;
   display: grid;
   grid-template:
-    'teams teams status' 1.5rem
+    'teams teams teams' 1.5rem
     'score score rates' 3.25rem
     'situation situation situation' 1.5rem
     'batters batters bowler' 2.75rem
@@ -256,8 +263,9 @@ h1 {
 }
 
 .status {
-  grid-area: status;
-  place-self: center end;
+  position: absolute; /* its text can get long, which must not move the rest */
+  top: 0.5rem;
+  right: 0.75rem;
   padding: 0 0.5rem;
   font-size: 0.8125rem;
   font-weight: 600;
@@ -269,6 +277,10 @@ h1 {
   color: var(--six-ink);
   background: var(--six);
   border-color: var(--six);
+}
+
+.board.offline .teams {
+  max-width: calc(100% - 14.5rem);
 }
 
 .score {
@@ -576,6 +588,27 @@ h1 {
   overflow-wrap: anywhere;
 }
 
+/* The summary of a finished innings */
+
+.summary {
+  margin: 1rem 0;
+  padding: 0.75rem;
+  background: var(--own);
+  border-left: 4px solid var(--six);
+}
+
+.summary h3 {
+  margin: 0 0 0.25rem;
+}
+
+.summary ul {
+  display: grid;
+  gap: 0.25rem;
+  margin-top: 0.5rem;
+  padding-left: 1.125rem;
+  list-style: disc;
+}
+
 /* Scorecard */
 
 .innings + .innings {
@@ -789,6 +822,7 @@ tr.me {
 }
 
 .ask .message-form,
+
 .examples {
   margin-top: 0.75rem;
 }
@@ -819,6 +853,32 @@ tr.me {
 .answer {
   font-size: 1.125rem;
   font-weight: 600;
+}
+
+/* Voice */
+
+.voice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.voice .error {
+  width: 100%;
+  min-height: 1.45em;
+}
+
+.mic {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.mic[aria-pressed='true'] {
+  color: #fff;
+  background: var(--wicket);
+  border-color: var(--wicket);
 }
 
 /* Login */
@@ -858,7 +918,7 @@ dialog form {
 @media (max-height: 30rem) {
   .board-inner {
     grid-template:
-      'teams teams status' 1.5rem
+      'teams teams teams' 1.5rem
       'score score rates' 3.25rem
       'situation situation situation' 1.5rem / 1fr auto auto;
   }
@@ -875,11 +935,16 @@ dialog form {
 @media (min-width: 40rem) {
   .board-inner {
     grid-template:
-      'teams teams status' 1.5rem
+      'teams teams teams' 1.5rem
       'score rates batters' 3.25rem
       'situation situation bowler' 1.5rem
       'over over over' 2.25rem / auto 1fr 15rem;
     padding: 0.75rem 1.5rem;
+  }
+
+  .status {
+    top: 0.75rem;
+    right: 1.5rem;
   }
 
   .rates {
@@ -927,7 +992,7 @@ dialog form {
 @media (min-width: 64rem) {
   .board-inner {
     grid-template:
-      'teams teams batters status' 1.5rem
+      'teams teams batters .' 1.5rem
       'score rates batters over' 3.25rem
       'situation situation bowler over' 1.5rem / auto 1fr 16rem 24rem;
     gap: 0.25rem 2.5rem;

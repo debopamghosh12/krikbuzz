@@ -12,6 +12,7 @@ import { count } from './matchState.js';
 import { useCommentary } from './useCommentary.js';
 import { useLiveMatch } from './useLiveMatch.js';
 import { useMediaQuery } from './useMediaQuery.js';
+import { useSummaries } from './useSummaries.js';
 import { useSession } from './useSession.js';
 
 const TABS = [
@@ -33,6 +34,8 @@ export default function App() {
     matchId: 'demo', balls: data?.balls ?? [], isLive: status === 'live', subscribe,
   });
 
+  const summaries = useSummaries({ matchId: 'demo', isLive: status === 'live', subscribe });
+
   // A wide screen always shows the live feed, next to one of the other sections.
   const isWide = useMediaQuery('(min-width: 64rem)');
   const tabs = isWide ? TABS.slice(1) : TABS;
@@ -52,7 +55,9 @@ export default function App() {
       {data ? content(data) : <p className="empty">{problem ?? 'Loading the match…'}</p>}
     </Panel>
   );
-  const feed = ({ balls }) => <LiveFeed balls={balls} lines={lines} />;
+  const feed = ({ balls, savedAt }) => (savedAt
+    ? <p className="empty">The live feed comes back when you are online. Until then, the last scorecard is under Scorecard.</p>
+    : <LiveFeed balls={balls} lines={lines} summaries={summaries} />);
 
   return (
     <>
@@ -73,7 +78,12 @@ export default function App() {
       {notice && <p className="notice" role="alert">{notice}</p>}
       {data && problem && <p className="notice" role="alert">{problem}</p>}
 
-      <Board match={data?.match} balls={data?.balls} status={status} />
+      <Board
+        match={data?.match}
+        balls={data?.balls}
+        status={status}
+        updatedAt={data?.savedAt ?? data?.balls.at(-1)?.created_at}
+      />
       {/* Screen readers announce changes in here: wickets and over results.
           The scoreboard does the same for the connection. Nothing else. */}
       <p className="visually-hidden" role="status">{news}</p>
@@ -89,7 +99,7 @@ export default function App() {
         )}
         <TabList tabs={tabs} selected={selected} onSelect={select} />
         {!isWide && section('live', feed)}
-        {section('scorecard', ({ match }) => <Scorecard match={match} />)}
+        {section('scorecard', ({ match }) => <Scorecard match={match} summaries={summaries} />)}
         {section('predict', ({ match, balls }) => (
           <>
             <Predictions
