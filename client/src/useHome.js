@@ -1,5 +1,5 @@
 // What the home page shows: the live match, and the rest of GET /api/home.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useState } from 'react';
 import { callApi } from './api.js';
 import { useLiveMatch } from './useLiveMatch.js';
 
@@ -7,8 +7,8 @@ const SPREAD_MS = 2_000; // so that all fans do not ask at once when a match sta
 const RETRY_MS = 5_000;
 
 // Returns what useLiveMatch does, and home: { recent, upcoming, reports }, or
-// null while loading.
-export function useHome() {
+// null while loading. beforeChange(): called just before other matches are shown.
+export function useHome(beforeChange) {
   const [home, setHome] = useState(null);
 
   const load = useCallback(async () => {
@@ -20,6 +20,11 @@ export function useHome() {
   }, []);
   const live = useLiveMatch('demo', load);
 
+  const show = useEffectEvent((loaded) => {
+    beforeChange();
+    setHome(loaded);
+  });
+
   // When another match has started, the last one is a result.
   const runId = live.data?.match.run_id;
   const homeRunId = home?.live.run_id;
@@ -30,7 +35,7 @@ export function useHome() {
     async function reload() {
       try {
         const loaded = await callApi('/api/home');
-        if (active) setHome(loaded);
+        if (active) show(loaded);
       } catch {
         if (active) timer = setTimeout(reload, RETRY_MS);
       }

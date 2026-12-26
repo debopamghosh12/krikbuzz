@@ -25,11 +25,11 @@ export default function FinishedPage({ runId, account, loginParts }) {
       <div className="stage">
         <Floodlights team={owner} />
         <TopBar account={account}><Link to={HOME} className="back">All matches</Link></TopBar>
-        <div className="finished-title">
-          <h1 ref={heading} tabIndex={-1}>{name}</h1>
+        <section className="finished-title" aria-labelledby="match-title">
+          <h1 id="match-title" ref={heading} tabIndex={-1}>{name}</h1>
           <p className="situation">{run?.result.text}</p>
           <p>{run && `Finished at ${timeText(run.finished_at)}, ${timeAgo(run.finished_at, Date.now())}`}</p>
-        </div>
+        </section>
       </div>
       {loginParts}
       <main className="finished">

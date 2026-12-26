@@ -10,12 +10,13 @@ import { Link, usePage } from './router.jsx';
 import { timeText } from './statusText.js';
 import { themeOf } from './teams.js';
 import { useHome } from './useHome.js';
+import { isOnScreen, useStillCard } from './useStillCard.js';
 import { useThemeColor } from './useThemeColor.js';
 
 // onIdle: called once, when this page has nothing left to load.
 export default function HomePage({ account, loginParts, onIdle }) {
   const heading = usePage('Krikbuzz Live: scores, results and match reports');
-  const { home, data, status, problem } = useHome();
+  const { home, data, status, problem } = useHome(useStillCard(findReadCard, () => document.scrollingElement));
   const owner = ownerOf(data?.match);
   useThemeColor(owner);
 
@@ -51,6 +52,13 @@ export default function HomePage({ account, loginParts, onIdle }) {
       </footer>
     </div>
   );
+}
+
+// Somebody who has scrolled past the live match is reading the cards. At the top
+// of the page, the new match may simply come in.
+function findReadCard() {
+  if (isOnScreen(document.querySelector('.live-hero'))) return undefined;
+  return [...document.querySelectorAll('.cards > li')].find(isOnScreen);
 }
 
 function Sections({ home: { recent, upcoming, reports } }) {

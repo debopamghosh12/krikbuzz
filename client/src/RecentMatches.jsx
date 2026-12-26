@@ -1,9 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import MatchResult from './MatchResult.jsx';
 import Scorecard from './Scorecard.jsx';
 import { callApi } from './api.js';
 import { themeOf } from './teams.js';
 import { useHistory } from './useHistory.js';
+import { isOnScreen, useStillCard } from './useStillCard.js';
 
 // The last finished matches. Tapping one opens its scorecard under it.
 export default function RecentMatches({ match, online, isVisible }) {
@@ -15,7 +16,10 @@ export default function RecentMatches({ match, online, isVisible }) {
     online,
     isVisible,
     isRead: (run) => run.run_id === openId || isOnScreen(section.current),
-    beforeChange: useStillCards(section),
+    beforeChange: useStillCard(
+      () => firstCardOnScreen(section.current),
+      () => section.current.closest('.panel'),
+    ),
   });
   return (
     <section className="recent" ref={section} aria-labelledby="recent-title">
@@ -46,28 +50,12 @@ export default function RecentMatches({ match, online, isVisible }) {
   );
 }
 
-// A new match comes in at the top. The first card on screen, and so all after it,
-// must stay where it is: then the page scrolls by as much as the new card takes.
-// Returns a function to call just before the cards change.
-function useStillCards(section) {
-  const still = useRef(null); // { card, top }
-  useLayoutEffect(() => {
-    if (!still.current) return;
-    const { card, top } = still.current;
-    still.current = null;
-    section.current.closest('.panel').scrollTop += card.getBoundingClientRect().top - top;
-  });
-  return () => {
-    const cards = [...section.current.querySelectorAll(':scope > ul > li')];
-    const panelTop = section.current.closest('.panel').getBoundingClientRect().top;
-    const card = cards.find((c) => c.getBoundingClientRect().bottom > panelTop);
-    still.current = card && isOnScreen(card) ? { card, top: card.getBoundingClientRect().top } : null;
-  };
-}
-
-function isOnScreen(element) {
-  const { top, bottom } = element.getBoundingClientRect();
-  return element.checkVisibility({ visibilityProperty: true }) && top < window.innerHeight && bottom > 0;
+// The first card in the open part of the section.
+function firstCardOnScreen(section) {
+  const panelTop = section.closest('.panel').getBoundingClientRect().top;
+  const card = [...section.querySelectorAll(':scope > ul > li')]
+    .find((c) => c.getBoundingClientRect().bottom > panelTop);
+  return card && isOnScreen(card) ? card : undefined;
 }
 
 function RecentMatch({ matchId, run, isOpen, onOpen, onClose }) {
