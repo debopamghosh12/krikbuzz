@@ -1,14 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BALLS_KEPT, addBall, groupByOver, needsDetail, updateDetail,
+  BALLS_KEPT, addBall, ballLabel, chaseOf, eventOf, groupByOver, needsDetail, updateDetail,
 } from '../../client/src/matchState.js';
 
 const match = {
   teams: ['Comets', 'Mariners'], batting_team: 'Comets', result: null,
   run_id: 1, innings: 1, target: null, last_seq: 10, score: { runs: 50, wickets: 1, overs: '6.2' },
+  scorecard: { innings: [] },
 };
+const extras = { wides: 0, no_balls: 0, byes: 0, leg_byes: 0 };
 const ball = (seq, rest) => ({
-  seq, run_id: 1, innings: 1, over: 7, is_legal: true, wicket: null,
+  seq, run_id: 1, innings: 1, over: 7, is_legal: true, wicket: null, runs: 1, batter_runs: 1, extras,
   score: { runs: 51, wickets: 1, overs: '6.3' }, ...rest,
 });
 
@@ -76,4 +78,27 @@ it('groups balls by over, newest first', () => {
   expect(groups.map((g) => [g.innings, g.over, g.balls.map((b) => b.seq)])).toEqual([
     [1, 1, [5, 4]], [2, 1, [3]], [1, 20, [2, 1]],
   ]);
+});
+
+it('works out what the chasing team needs', () => {
+  const chase = (runs, overs) => chaseOf({ innings: 2, target: 156, score: { runs, overs } });
+  expect(chase(95, '12.3')).toEqual({ runs: 61, balls: 45 });
+  expect(chase(0, '0.0')).toEqual({ runs: 156, balls: 120 });
+  expect(chase(158, '19.2').runs).toBe(0);
+  expect(chaseOf({ innings: 1, target: null, score: { runs: 5, overs: '1.0' } })).toBeNull();
+});
+
+it.each([
+  ['0', null, {}],
+  ['4', 'four', { runs: 4, batter_runs: 4 }],
+  ['6', 'six', { runs: 6, batter_runs: 6 }],
+  ['W', 'wicket', { wicket: { kind: 'bowled' } }],
+  ['W+1', 'wicket', { runs: 1, batter_runs: 1, wicket: { kind: 'run_out' } }],
+  ['5wd', null, { runs: 5, extras: { ...extras, wides: 5 } }],
+  ['5nb', 'four', { runs: 5, batter_runs: 4, extras: { ...extras, no_balls: 1 } }],
+  ['4lb', null, { runs: 4, extras: { ...extras, leg_byes: 4 } }],
+])('a ball is shown as %s, event %s', (label, event, fields) => {
+  const shown = { runs: 0, batter_runs: 0, wicket: null, extras, ...fields };
+  expect(ballLabel(shown)).toBe(label);
+  expect(eventOf(shown)).toBe(event);
 });
