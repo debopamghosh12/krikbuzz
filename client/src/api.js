@@ -8,7 +8,9 @@ export class ApiError extends Error {
   }
 }
 
-export async function callApi(path, { body, token } = {}) {
+// onSaved(time): called if the server could not be reached and the answer is the
+// copy that the service worker saved at that time.
+export async function callApi(path, { body, token, onSaved } = {}) {
   const headers = {};
   if (body) headers['content-type'] = 'application/json';
   if (token) headers.authorization = `Bearer ${token}`;
@@ -27,5 +29,7 @@ export async function callApi(path, { body, token } = {}) {
     const message = data.error ?? 'Something went wrong. Please try again';
     throw new ApiError(res.status, message, Number(res.headers.get('retry-after')));
   }
+  const savedAt = res.headers.get('x-saved-at');
+  if (savedAt) onSaved?.(savedAt);
   return data;
 }

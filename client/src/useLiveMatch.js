@@ -7,14 +7,17 @@ import { BALLS_KEPT, addBall, needsDetail, updateDetail } from './matchState.js'
 const LOAD_RETRY_MS = 3_000;
 
 async function loadMatch(matchId) {
-  const match = await callApi(`/api/matches/${matchId}`);
+  let savedAt = null;
+  const match = await callApi(`/api/matches/${matchId}`, { onSaved: (time) => { savedAt = time; } });
+  if (savedAt) return { match, balls: [], savedAt };
   const since = Math.max(match.run_start_seq - 1, match.last_seq - BALLS_KEPT);
   const { balls } = await callApi(`/api/matches/${matchId}/balls?since=${since}`);
   // A ball bowled between the two requests comes over the WebSocket instead.
   return { match, balls: balls.filter((ball) => ball.seq <= match.last_seq) };
 }
 
-// data: { match, balls } or null while loading
+// data: { match, balls } or null while loading. It has savedAt too if it is an
+// old copy, because the server cannot be reached
 // status: from liveConnection
 // problem: text to show, or null
 // news: the latest wicket, for screen readers
@@ -51,6 +54,12 @@ export function useLiveMatch(matchId) {
         if (!active) return;
         show(loaded);
         setProblem(null);
+        if (loaded.savedAt) {
+          setStatus('offline');
+          loadTimer = setTimeout(load, LOAD_RETRY_MS);
+          return;
+        }
+        setStatus('connecting');
       } catch {
         if (!active) return;
         setProblem("Can't reach the server. Trying again…");

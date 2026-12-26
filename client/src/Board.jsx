@@ -13,16 +13,19 @@ const STATUS_TEXT = {
 const EVENT_TEXT = { four: 'Four', six: 'Six', wicket: 'Wicket' };
 const EVENT_MS = 1_800;
 
-// match and balls are undefined while loading.
-export default function Board({ match, balls = [], status }) {
+// match and balls are undefined while loading. updatedAt: when the score was new.
+export default function Board({ match, balls = [], status, updatedAt }) {
   const event = useBigEvent(balls.at(-1));
   const score = match?.score;
   const innings = match?.scorecard.innings[match.innings - 1];
   return (
-    <section className="board" aria-label="Scoreboard">
+    <section className={`board ${status}`} aria-label="Scoreboard">
       <div className="board-inner">
         <p className="teams">{match ? match.teams.join(' v ') : 'Loading the match…'}</p>
-        <p className={`status ${status}`} role="status">{STATUS_TEXT[status]}</p>
+        <p className={`status ${status}`} role="status">
+          {STATUS_TEXT[status]}
+          {status === 'offline' && updatedAt && `, last updated at ${timeText(updatedAt)}`}
+        </p>
 
         <p className="score">
           <span className="visually-hidden">
@@ -44,6 +47,14 @@ export default function Board({ match, balls = [], status }) {
       </div>
     </section>
   );
+}
+
+function timeText(iso) {
+  const time = new Date(iso);
+  const isToday = time.toDateString() === new Date().toDateString();
+  return time.toLocaleString([], {
+    hour: '2-digit', minute: '2-digit', ...(!isToday && { day: 'numeric', month: 'short' }),
+  });
 }
 
 function situation(match) {
