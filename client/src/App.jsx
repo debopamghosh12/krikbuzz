@@ -7,6 +7,7 @@ import Leaderboard from './Leaderboard.jsx';
 import LiveFeed from './LiveFeed.jsx';
 import LoginDialog from './LoginDialog.jsx';
 import Predictions from './Predictions.jsx';
+import RecentMatches from './RecentMatches.jsx';
 import Scorecard from './Scorecard.jsx';
 import { Panel, TabList } from './Tabs.jsx';
 import { count, ownerOf } from './matchState.js';
@@ -126,6 +127,7 @@ export default function App() {
           <>
             {!isWidest && !savedAt && <Charts match={match} run={run} isVisible={selected === 'scorecard'} />}
             <Scorecard match={match} summaries={summaries} />
+            <RecentMatches match={match} online={online} isVisible={selected === 'scorecard'} />
           </>
         ))}
         {section('predict', ({ match, balls }) => (

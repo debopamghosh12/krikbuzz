@@ -9,7 +9,7 @@
 const CACHE = 'krikbuzz';
 const PAGE = '/';
 const FILES = ['/icon.svg', '/icon-192.png', '/manifest.webmanifest'];
-const MATCH = /^\/api\/matches(\/[^/]+)?$/; // the match list, and one match
+const MATCH = /^\/api\/matches(\/[^/]+(\/history)?)?$/; // the match list, one match, and its finished ones
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
@@ -17,7 +17,9 @@ self.addEventListener('install', (event) => {
     const cache = await caches.open(CACHE);
     await cache.addAll(FILES);
     // The page asked for the match before this worker was there.
-    await saveMatch('/api/matches/demo', await fetch('/api/matches/demo'));
+    for (const path of ['/api/matches/demo', '/api/matches/demo/history']) {
+      await saveMatch(path, await fetch(path));
+    }
     await self.skipWaiting();
   })());
 });

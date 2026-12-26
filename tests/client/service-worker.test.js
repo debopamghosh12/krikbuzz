@@ -60,7 +60,7 @@ async function get(path, { method = 'GET', headers = {} } = {}) {
 it.each([
   ['/api/auth/me'], ['/api/matches/demo/chat'], ['/api/matches/demo/predictions/me'],
   ['/api/matches/demo/leaderboard'], ['/api/matches/demo/leaderboard?run=current'],
-  ['/api/matches/demo/balls?since=3'], ['/api/health'],
+  ['/api/matches/demo/balls?since=3'], ['/api/matches/demo/history/7'], ['/api/health'],
   ['/api/matches/demo', { headers: { authorization: 'Bearer x' } }],
   ['/api/auth/login', { method: 'POST' }], ['/api/matches/demo/ask', { method: 'POST' }],
 ])('%s is never touched or saved', async (path, options) => {
@@ -92,4 +92,11 @@ it('while the server restarts, the saved copies are used and kept', async () => 
   version = 'broken';
   expect(await get('/')).toContain('app-1.js');
   expect(await get('/api/matches/demo')).toBe('/api/matches/demo v1');
+});
+
+it('offline, the finished matches come from the saved list', async () => {
+  version = 2;
+  expect(await get('/api/matches/demo/history')).toBe('/api/matches/demo/history v2');
+  online = false;
+  expect(await get('/api/matches/demo/history')).toBe('/api/matches/demo/history v2');
 });
