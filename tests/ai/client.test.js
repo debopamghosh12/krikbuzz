@@ -72,8 +72,8 @@ it('is null, on time, when nothing answers, when all are down and without keys',
   expect(await createAi(aiSettings()).ask('chat', REQUEST)).toBeNull();
 });
 
-it('pauses a model after one 429, or 3 errors in a row', async () => {
-  fake.answer = (_body, provider) => (provider === 'gemini' ? { status: 429 } : { word: 'groq' });
+it.each([429, 403])('pauses a model after one %i, or 3 errors in a row', async (status) => {
+  fake.answer = (_body, provider) => (provider === 'gemini' ? { status } : { word: 'groq' });
   let ai = createAi(fake.settings);
   for (let i = 0; i < 3; i += 1) await ai.ask('chat', REQUEST);
   expect(providers()).toEqual(['gemini', 'groq', 'groq', 'groq']);
@@ -114,13 +114,13 @@ describe('budget', () => {
 
   it('pauses longer each time, up to an hour, and follows Retry-After', () => {
     const budget = createBudget({ perMinute: 9, perDay: 99 });
-    const pauses = Array.from({ length: 8 }, () => budget.failed({ rateLimited: true }) / MINUTE);
+    const pauses = Array.from({ length: 8 }, () => budget.failed({ refused: true }) / MINUTE);
     expect(pauses).toEqual([1, 2, 4, 8, 16, 32, 60, 60]);
     expect(budget.take()).toBe(false);
     vi.advanceTimersByTime(60 * MINUTE);
     expect(budget.take()).toBe(true);
     budget.succeeded();
-    expect(budget.failed({ rateLimited: true, retryAfterMs: 5 * MINUTE })).toBe(5 * MINUTE);
+    expect(budget.failed({ refused: true, retryAfterMs: 5 * MINUTE })).toBe(5 * MINUTE);
   });
 });
 
@@ -135,7 +135,8 @@ it('warming up contacts only providers with a key, and survives any failure', as
 });
 
 it('settings come from the environment, with defaults', () => {
-  expect(loadAiConfig({}).gemini).toMatchObject({ apiKey: null, chatModel: 'gemini-helium', perMinute: 10 });
+  expect(loadAiConfig({}).gemini).toMatchObject({ apiKey: null, commentaryModel: 'gemini-3.5-flash-lite', chatModel: 'gemini-3.1-flash-lite', perDay: 450 });
+  expect(loadAiConfig({}).groq).toMatchObject({ model: 'openai/gpt-oss-20b', perDay: 90 });
   expect(loadAiConfig({ GROQ_API_KEY: 'k', GROQ_MODEL: 'm', GROQ_REQUESTS_PER_DAY: '7' }).groq)
     .toMatchObject({ apiKey: 'k', model: 'm', perDay: 7 });
 });

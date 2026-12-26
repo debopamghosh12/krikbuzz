@@ -14,8 +14,8 @@ describe('loadConfig', () => {
       wsPingIntervalMs: 30_000,
       ballIntervalMs: 2_500,
       ai: {
-        gemini: expect.objectContaining({ apiKey: null, perDay: 200 }),
-        groq: expect.objectContaining({ apiKey: null, perDay: 100 }),
+        gemini: expect.objectContaining({ apiKey: null, perDay: 450 }),
+        groq: expect.objectContaining({ apiKey: null, perDay: 90 }),
       },
     });
   });

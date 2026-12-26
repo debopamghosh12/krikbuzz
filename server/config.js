@@ -36,17 +36,17 @@ export function loadAiConfig(env = process.env) {
       apiKey: env.GEMINI_API_KEY || null,
       baseUrl: env.GEMINI_BASE_URL || 'https://generativelanguage.googleapis.com/v1beta/openai',
       commentaryModel: env.GEMINI_COMMENTARY_MODEL || 'gemini-3.5-flash-lite',
-      chatModel: env.GEMINI_CHAT_MODEL || 'gemini-helium',
+      chatModel: env.GEMINI_CHAT_MODEL || 'gemini-3.1-flash-lite',
       chatEffort: env.GEMINI_CHAT_EFFORT || 'minimal',
       perMinute: positiveInt(env, 'GEMINI_REQUESTS_PER_MINUTE', 10),
-      perDay: positiveInt(env, 'GEMINI_REQUESTS_PER_DAY', 200),
+      perDay: positiveInt(env, 'GEMINI_REQUESTS_PER_DAY', 450),
     },
     groq: {
       apiKey: env.GROQ_API_KEY || null,
       baseUrl: env.GROQ_BASE_URL || 'https://api.groq.com/openai/v1',
       model: env.GROQ_MODEL || 'openai/gpt-oss-20b',
       perMinute: positiveInt(env, 'GROQ_REQUESTS_PER_MINUTE', 10),
-      perDay: positiveInt(env, 'GROQ_REQUESTS_PER_DAY', 100),
+      perDay: positiveInt(env, 'GROQ_REQUESTS_PER_DAY', 90),
     },
   };
 }

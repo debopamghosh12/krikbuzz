@@ -23,13 +23,13 @@ const SCHEMA = {
   additionalProperties: false,
 };
 
-// Returns { allowed }, or null if the answer is not exactly the shape we want.
+// Returns { allowed, category }, or null if the answer is not exactly the shape we want.
 export function checkDecision(answer) {
   if (answer === null || typeof answer !== 'object') return null;
   if (Object.keys(answer).sort().join() !== 'allowed,category') return null;
   const { allowed, category } = answer;
-  if (allowed === true && category === 'ok') return { allowed };
-  if (allowed === false && BLOCKED_CATEGORIES.includes(category)) return { allowed };
+  if (allowed === true && category === 'ok') return { allowed, category };
+  if (allowed === false && BLOCKED_CATEGORIES.includes(category)) return { allowed, category };
   return null;
 }
 

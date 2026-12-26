@@ -127,7 +127,7 @@ A message goes through these steps, and nothing is stored or shown before the la
 The app runs fully without AI keys. With them, `server/ai/client.js` asks Gemini first and Groq if Gemini cannot answer.
 
 - **Privacy:** the text of chat messages is sent to Google or Groq for moderation, without the sender's name, email or id. On Gemini's free tier, Google may use it to improve its products. Chat text is never logged.
-- **Quotas:** each model has its own limit per minute and per day, set in `.env` (see `.env.example`). Commentary has its own model, so it cannot use up the quota for chat. After a 429 or 3 errors in a row, a model is paused for a minute, and longer each time.
+- **Quotas:** each model has its own limit per minute and per day, set in `.env` (see `.env.example`). Commentary has its own model, so it cannot use up the quota for chat. After a 429, a 403 or 3 errors in a row, a model is paused for a minute, and longer each time.
 - **Startup:** the server reads each provider's model list once while it starts. The first `fetch` is expensive on 0.1 CPU, and during a match it made balls more than a second late.
 - **Models:** the IDs were checked in the providers' docs on 26 December 2026. Models retire, so run the check below when AI stops answering.
 

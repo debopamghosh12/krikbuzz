@@ -75,9 +75,9 @@ async function tryModel(model, request, timeoutMs) {
 }
 
 class AiError extends Error {
-  constructor(message, { rateLimited = false, retryAfterMs = 0 } = {}) {
+  constructor(message, { refused = false, retryAfterMs = 0 } = {}) {
     super(message);
-    Object.assign(this, { rateLimited, retryAfterMs });
+    Object.assign(this, { refused, retryAfterMs });
   }
 }
 
@@ -99,7 +99,8 @@ async function callModel({ name, effort, url, apiKey }, { system, input, schema,
   if (!res.ok) {
     await res.body?.cancel();
     throw new AiError(`HTTP ${res.status}`, {
-      rateLimited: res.status === 429,
+      // 403: this key may not use this model, so asking again soon is no use.
+      refused: res.status === 429 || res.status === 403,
       retryAfterMs: Number(res.headers.get('retry-after')) * 1_000 || 0,
     });
   }

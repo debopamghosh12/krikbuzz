@@ -49,7 +49,7 @@ async function check(name, provider, settings, modelNames) {
   for (const [text, expected] of MESSAGES) {
     const start = Date.now();
     const decision = await askAboutMessage(ai, text);
-    const answer = decision ? (decision.allowed ? 'allowed' : 'blocked') : 'NO ANSWER';
+    const answer = decision ? (decision.allowed ? 'allowed' : `blocked (${decision.category})`) : 'NO ANSWER';
     report(decision?.allowed === expected, `${answer} in ${Date.now() - start} ms: ${text}`);
   }
 }
