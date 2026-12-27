@@ -120,9 +120,8 @@ Public demo accounts for the live site. Please do not put anything private in th
 
 | Role | Email | Password | What it can do |
 |---|---|---|---|
-| Fan | `<FAN_EMAIL>` | `<FAN_PASSWORD>` | Predict, chat, and appear on the leaderboard |
-| Admin | `<ADMIN_EMAIL>` | `<ADMIN_PASSWORD>` | The same, plus `/simulate` |
-
+| Fan | `fan@krikbuzz.test` | `1122334455667788` | Predict, chat, and appear on the leaderboard |
+| Admin | Shared on request | Shared on request | The same, plus `/simulate` |
 - You can also **sign up** with any email address. No email is sent.
 - **The admin role can only use one extra endpoint**, `POST /api/matches/demo/simulate`, which bowls 1 to 6 extra balls. It cannot see or change other users. There is no button for it:
 
