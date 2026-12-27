@@ -2,7 +2,7 @@
 
 A real-time cricket match centre: a demo match that never stops, with six fictional teams taking turns. The score reaches every fan within a second. A fan who loses the network gets every missed ball. Around it are over-by-over predictions, moderated chat, AI commentary and "Ask the match".
 
-**Live:** <https://krikbuzz-7g7p.onrender.com>
+**Live:** <https://krikbuzz-7g7p.onrender.com> · [Architecture](ARCHITECTURE.md) · [Setup](#setup) · [Test logins](#test-logins) · [Feature status](#feature-status) · [AI usage log](#ai-usage-log)
 
 <img src="docs/screenshots/phone-light-home.png" width="200" alt="Phone, light theme: the home page with the live match and recent results"> <img src="docs/screenshots/phone-light-six.png" width="200" alt="Phone, light theme: a six on the scoreboard"> <img src="docs/screenshots/phone-light-predict.png" width="200" alt="Phone: predicting the next over"> <img src="docs/screenshots/phone-dark-scorecard.png" width="200" alt="Phone, dark theme: the run charts above the scorecard"> <img src="docs/screenshots/phone-voice.png" width="200" alt="Phone: a spoken question and its answer">
 
@@ -18,24 +18,24 @@ A real-time cricket match centre: a demo match that never stops, with six fictio
 4. In **Ask**, press *Speak* or type "who is the top scorer?". Then try "who will win?", which it refuses.
 5. Install the site as an app, go offline and open it again: the last scores are still there.
 
-## What is built
+## Feature status
 
-| | Feature | Where |
-|---|---|---|
-| **M1** | Sign up, log in, fan and admin roles checked on the server | `server/auth/` |
-| **M2** | Every ball stored with a sequence number, scoreboard correct to the ball | `server/engine/`, `server/simulator/` |
-| **M3** | WebSocket feed to every fan, replay of missed balls after a reconnect | `server/hub.js`, `client/src/liveConnection.js` |
-| **M4** | Predictions that lock with the over's first ball, points 10 / 3 / 0, live leaderboard | `server/predictions/` |
-| **M5** | Live chat, 5 messages per 10 seconds, abuse blocked with a 422 | `server/chat/` |
-| **M6** | A line of commentary for every ball, and "Ask the match" | `server/commentary/`, `server/ask/` |
-| **M7** | Mobile-first page in the batting team's colours, run charts, light and dark, keyboard and screen-reader support | `client/src/` |
-| **G2** | Innings summary with 3 highlights | `server/summary/` |
-| **Bonus** | Voice "Ask the match" in English or Hindi | `client/src/voice.js`, `server/ask/hindi.js` |
-| **Bonus** | Installable app with the last scorecard offline | `client/public/sw.js` |
-| **Extra** | Home page with results, coming matches and match reports, which are written by code and not by AI | `client/src/HomePage.jsx`, `server/home.js`, `server/reports/` |
-| **Extra** | The last 5 finished matches with their full scorecards | `server/match-history.js`, `client/src/RecentMatches.jsx` |
-
-Not built: G1 (two instances with Redis) and push notifications. Two instances can run together during a deploy, see [the walkthrough](docs/WALKTHROUGH.md).
+| | Feature | Status | Where |
+|---|---|---|---|
+| **M1** | Sign up, log in, fan and admin roles checked on the server | Done | `server/auth/` |
+| **M2** | Every ball stored with a sequence number, scoreboard correct to the ball | Done | `server/engine/`, `server/simulator/` |
+| **M3** | WebSocket feed to every fan, replay of missed balls after a reconnect | Done | `server/hub.js`, `client/src/liveConnection.js` |
+| **M4** | Predictions that lock with the over's first ball, points 10 / 3 / 0, live leaderboard | Done | `server/predictions/` |
+| **M5** | Live chat, 5 messages per 10 seconds, abuse blocked with a 422 | Done | `server/chat/` |
+| **M6** | A line of commentary for every ball, and "Ask the match" | Done | `server/commentary/`, `server/ask/` |
+| **M7** | Mobile-first page in the batting team's colours, run charts, light and dark, keyboard and screen-reader support | Done, tested in Chrome only | `client/src/` |
+| **G1** | Two instances with Redis pub/sub | **Not built** | [Why](ARCHITECTURE.md#3-no-redis) |
+| **G2** | Innings summary with 3 highlights | Done | `server/summary/` |
+| **Bonus** | Voice "Ask the match" in English or Hindi | Done, tested with simulated speech | `client/src/voice.js`, `server/ask/hindi.js` |
+| **Bonus** | Installable app with the last scorecard offline | Done | `client/public/sw.js` |
+| **Bonus** | Push notifications for wickets | **Not built** | |
+| **Extra** | Home page with results, coming matches and match reports, which are written by code and not by AI | Done | `client/src/HomePage.jsx`, `server/home.js`, `server/reports/` |
+| **Extra** | The last 5 finished matches with their full scorecards | Done | `server/match-history.js`, `client/src/RecentMatches.jsx` |
 
 ## Architecture
 
@@ -69,6 +69,8 @@ flowchart LR
 
 A ball is stored first and announced second. Everything else, and above all AI, happens after that and can fail without touching the feed.
 
+[ARCHITECTURE.md](ARCHITECTURE.md) has the path of one ball, the reconnect sequence, the data model and the trade-offs.
+
 ## Where AI is used
 
 | Part | What the AI does | What code does | Without AI |
@@ -83,19 +85,52 @@ A ball is stored first and announced second. Everything else, and above all AI, 
 - "Without AI" means no key, no quota, an error or a slow answer. The app then runs fully, and no ball is delayed.
 - **Privacy:** the text of chat messages and questions is sent to Google Gemini, or Groq as the fallback, without names, emails or ids. On Gemini's free tier, Google may use it to improve its products.
 
-## Run it
+## Setup
 
 Needs Node 20.19+ and Docker (for Postgres only).
 
 ```sh
 npm install
-cp .env.example .env
+cp .env.example .env    # works unchanged on your own computer
 npm run db:up      # Postgres on localhost:15432
 npm run build      # build the client
 npm start          # migrations, then the server on http://localhost:3000
 ```
 
+[`.env.example`](.env.example) lists the settings with comments. Its values work with the local Postgres, and the AI keys are optional. Before you deploy, use your own `JWT_SECRET` and admin password, and never commit `.env`.
+
 For client work with hot reload, run `npm run dev:server` and `npm run dev:client` in two terminals.
+
+### Settings
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `PORT` | `3000` | Port to listen on |
+| `DATABASE_URL` | required | Postgres connection string |
+| `JWT_SECRET` | required | Signs login tokens. At least 32 random characters. Changing it logs everyone out |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | none | The admin account, created or updated at startup |
+| `GEMINI_API_KEY`, `GROQ_API_KEY` | none | Optional AI keys. See [Where AI is used](#where-ai-is-used) |
+| `BALL_INTERVAL_MS` | `2500` | Time between simulated balls |
+| `TEAM_VARIETY` | `on` | `on`: every match has its own fixture. `off`: new matches use the original two teams. See [Going back to an older version](#going-back-to-an-older-version) |
+| `WS_PING_INTERVAL_MS` | `30000` | How often WebSocket clients are pinged |
+
+## Test logins
+
+Public demo accounts for the live site. Please do not put anything private in them.
+
+| Role | Email | Password | What it can do |
+|---|---|---|---|
+| Fan | `<FAN_EMAIL>` | `<FAN_PASSWORD>` | Predict, chat, and appear on the leaderboard |
+| Admin | `<ADMIN_EMAIL>` | `<ADMIN_PASSWORD>` | The same, plus `/simulate` |
+
+- You can also **sign up** with any email address. No email is sent.
+- **The admin role can only use one extra endpoint**, `POST /api/matches/demo/simulate`, which bowls 1 to 6 extra balls. It cannot see or change other users. There is no button for it:
+
+  ```sh
+  curl -X POST https://krikbuzz-7g7p.onrender.com/api/matches/demo/simulate \
+    -H "Authorization: Bearer <token from POST /api/auth/login>" \
+    -H "Content-Type: application/json" -d '{"balls":1}'
+  ```
 
 ## Test it
 
@@ -181,20 +216,7 @@ Lighthouse on a phone, run locally: performance 98 to 99, accessibility 100, bes
 - **The ball comes first:** other requests wait for a moment while a ball is due.
 - **Few packages:** Express, ws, pg, bcrypt and jsonwebtoken on the server, React on the client.
 
-More in [how it works](docs/HOW-IT-WORKS.md), the [walkthrough](docs/WALKTHROUGH.md) and the API contract in [SPEC.md](SPEC.md).
-
-## Settings
-
-| Variable | Default | Meaning |
-|---|---|---|
-| `PORT` | `3000` | Port to listen on |
-| `DATABASE_URL` | required | Postgres connection string |
-| `JWT_SECRET` | required | Signs login tokens. At least 32 random characters. Changing it logs everyone out |
-| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | none | The admin account, created or updated at startup |
-| `GEMINI_API_KEY`, `GROQ_API_KEY` | none | Optional AI keys. See [Where AI is used](#where-ai-is-used) |
-| `BALL_INTERVAL_MS` | `2500` | Time between simulated balls |
-| `TEAM_VARIETY` | `on` | `on`: every match has its own fixture. `off`: new matches use the original two teams. See [Going back to an older version](#going-back-to-an-older-version) |
-| `WS_PING_INTERVAL_MS` | `30000` | How often WebSocket clients are pinged |
+More in the [architecture](ARCHITECTURE.md#trade-offs), [how it works](docs/HOW-IT-WORKS.md), the [walkthrough](docs/WALKTHROUGH.md) and the API contract in [SPEC.md](SPEC.md).
 
 ## Deploy
 
@@ -225,6 +247,43 @@ docker run --rm -p 3000:3000 --network krikbuzz_default \
   -e JWT_SECRET=local-development-only-change-this-secret \
   -e DATABASE_URL=postgres://krikbuzz:krikbuzz@postgres:5432/krikbuzz krikbuzz-live
 ```
+
+## AI usage log
+
+**Almost all of this project was written by AI.** I directed it, and this is who did what:
+
+- **Claude Code** (Claude Opus 5.6) wrote nearly all the code, tests and documentation from my prompts, including this log. It also ran the tests, load tests and browser checks it reports.
+- **Claude (chat)** helped me plan the phases, write those prompts, review the results and test the live site.
+- **I** chose the features and the direction, ran and deployed the app, approved each step and tested it.
+
+**About the commits:** the first commit messages had Claude co-author lines. I had them removed by rewriting the history, and told Claude Code not to add them again. So the git log names only me and does not show how much AI wrote. This log does.
+
+### By phase
+
+Taken from the git history and the reports of the time. All dates are December 2026.
+
+| Phase | What was asked | What the AI produced | Problems found and fixed |
+|---|---|---|---|
+| **1. Foundation** (23–24) | Server skeleton, a pure scoring engine, a simulator that never stops, storage without gaps | Migrations, engine, 12 match scripts, simulator with a lock and recovery, match API, first page | The AI stopped at the start because `SPEC.md` was missing. Two of its own tests were wrong, not the code: one expected the wrong not-out batter, one stored an illegal ball |
+| **2. Real time** (24) | Every ball to 50 clients within 1 second, replay without a race, a load test, a page that reconnects | WebSocket hub, `scripts/loadtest.js`, `liveConnection.js` | Two early load tests failed with a ball 1.7 to 2.3 s late; limiting V8's helper threads helped (`11fe6e4`). I noticed that the load test's totals did not add up, and it was made stricter (`89305d2`). A new match briefly showed the old team |
+| **3. Accounts and predictions** (25–26) | Auth, roles, predictions that lock, a leaderboard | Auth, `/simulate`, predictions, scoring, leaderboard | The login limit could block many correct logins at once. I asked for the fix (`c385c51`). Overlapping predictions held up a ball by up to 0.7 s, so they now go one at a time |
+| **4. Chat and AI** (26) | Moderated chat, commentary, "Ask the match", all safe without AI | Word filter, AI client with budgets and fallback, commentary with checks, Ask | The first AI request froze the small server for 1.9 s, so it now happens at startup. Real calls showed slow models, so the time limits and fallbacks changed (`6c3ebe9`). A ball was late under heavy load, so storing one became a single database trip (`c7a26f6`) and other requests wait for it (`61ae8bd`). An AI line said "bowled for 0" about a batter who had already hit a six; the checks now reject that (`8c0737d`) |
+| **5. Quality and bonus** (26) | Mobile design, voice, offline, innings summary, contract tests, CI, docs | All of these | Rejected commentary was retried without end, which I asked to limit (`fd1f87b`). `Retry-After` could be too short (`5358c9c`). Timing tests failed now and then and now run alone (`845079d`) |
+| **6. Six teams** (26) | A different fixture for each match | Teams, fixtures, a safe way back to older code | "Jaipur Jaguars", a name I had suggested, belongs to a real team, so it became Jackals. The contract script could miss a chat message (`98a2bca`) |
+| **7. Live site** (26) | Find out why 1 or 2 of 50 first connections timed out from my home network | Better error output, a load test that runs from GitHub | I asked for a fix to the load test, which could open two connections for one client (`a390af5`). **The cause of the timeouts was not found.** The GitHub run passed |
+| **8. Redesign** (26) | The batting team's colours, big moments, charts | A new page in two steps, the first approved before the second | Long names were cut off and "WICKET" covered the commentary (`7ab825e`, `f845ca7`). A prediction result did not say which innings it was from (`237593a`) |
+| **9. History and home page** (26) | Finished matches, a home page, match reports written by code | History API, home page, addresses for every page | A new result moved the cards that someone was reading (`9028ffc`). I reported a stray focus box and a team highlight that was hard to see in dark mode (`486adb6`, `2ab3685`) |
+
+### AI inside the app
+
+The running app uses **Google Gemini** and **Groq**, not Claude:
+
+| Job | Model | If it fails |
+|---|---|---|
+| Commentary and innings summaries | `gemini-3.5-flash-lite` | Lines written by code |
+| Chat moderation, understanding questions | `gemini-3.1-flash-lite`, then `openai/gpt-oss-20b` and `openai/gpt-oss-120b` on Groq | The word list for chat, keywords for questions |
+
+What it may and may not do is in [Where AI is used](#where-ai-is-used).
 
 ## Scoring rules
 
