@@ -31,7 +31,7 @@ A real-time cricket match centre: a demo match that never stops, with six fictio
 | **M7** | Mobile-first page in the batting team's colours, run charts, light and dark, keyboard and screen-reader support | Done, tested in Chrome only | `client/src/` |
 | **G1** | Two instances with Redis pub/sub | **Not built** | [Why](ARCHITECTURE.md#3-no-redis) |
 | **G2** | Innings summary with 3 highlights | Done | `server/summary/` |
-| **Bonus** | Voice "Ask the match" in English or Hindi | Done, tested with simulated speech | `client/src/voice.js`, `server/ask/hindi.js` |
+| **Bonus** | Voice "Ask the match" in English or Hindi | Done, tried on the live site | `client/src/voice.js`, `server/ask/hindi.js` |
 | **Bonus** | Installable app with the last scorecard offline | Done | `client/public/sw.js` |
 | **Bonus** | Push notifications for wickets | **Not built** | |
 | **Extra** | Home page with results, coming matches and match reports, which are written by code and not by AI | Done | `client/src/HomePage.jsx`, `server/home.js`, `server/reports/` |
@@ -199,12 +199,13 @@ Lighthouse on a phone, run locally: performance 98 to 99, accessibility 100, bes
 
 ## Known limits
 
+- **The free database expires around 22 January 2027.** It must be upgraded or replaced before then to keep the site up until 31 January.
 - **One small server.** One process sends every ball. Numbers for growing are in [the walkthrough](docs/WALKTHROUGH.md).
 - **A restart** pauses the match until the server is up again, about 12 seconds at 0.1 CPU. No ball is lost or repeated.
 - **Password hashing** takes over a second at 0.1 CPU and runs one at a time, so 20 people signing up at once wait up to 30 seconds. The balls do not wait.
 - **Older balls are deleted.** The current match and the 5 before it are kept.
 - **Commentary checks** catch wrong numbers, names and results. A small invented detail, such as "with ease", can slip through.
-- **Voice** depends on the browser and was tested with simulated speech, not a real microphone. Firefox has no speech recognition. Answers are in English.
+- **Voice** depends on the browser. The development checks used simulated speech, and I tried it on the live site. Firefox has no speech recognition. Answers are in English.
 - **Tested in Chrome only**, not in Safari or Firefox.
 
 ## Design decisions
@@ -250,29 +251,31 @@ docker run --rm -p 3000:3000 --network krikbuzz_default \
 
 ## AI usage log
 
-**Almost all of this project was written by AI.** I directed it, and this is who did what:
+**Almost all of this project was made by AI**, including most of the prompts. Two AIs worked on it, and I passed the results between them:
 
-- **Claude Code** (Claude Opus 5.6) wrote nearly all the code, tests and documentation from my prompts, including this log. It also ran the tests, load tests and browser checks it reports.
-- **Claude (chat)** helped me plan the phases, write those prompts, review the results and test the live site.
-- **I** chose the features and the direction, ran and deployed the app, approved each step and tested it.
+- **Claude (chat)** wrote nearly all of the prompts I gave to Claude Code, and Part B of [SPEC.md](SPEC.md). It planned the phases, reviewed the results and helped test the live site. Many of the problems below were spotted by it, not by me.
+- **Claude Code** (Claude Opus 5.6) wrote nearly all the code, tests and documentation from those prompts, including this log. It also added to Part B as features were built, and ran the tests, load tests and browser checks it reports.
+- **I** asked for the varied teams, the redesign, the match history and the home page. I chose the hosting, ran and deployed every version, passed results between the two AIs, approved each step, and tested sign-up, predictions and voice on the live site.
 
-**About the commits:** the first commit messages had Claude co-author lines. I had them removed by rewriting the history, and told Claude Code not to add them again. So the git log names only me and does not show how much AI wrote. This log does.
+The AIs also proposed most of the [trade-offs](ARCHITECTURE.md#trade-offs) in the architecture.
+
+**About the commits:** the first commit messages had Claude co-author lines. I had them removed by rewriting the history, and Claude Code was told not to add them again. So the git log names only me and does not show how much AI wrote. This log does.
 
 ### By phase
 
-Taken from the git history and the reports of the time. All dates are December 2026.
+Taken from the git history, the prompts and the reports of the time. All dates are December 2026. "Found during review" means that the history does not show who spotted it. Problems without a name were found by Claude Code in its own tests and checks.
 
 | Phase | What was asked | What the AI produced | Problems found and fixed |
 |---|---|---|---|
-| **1. Foundation** (23–24) | Server skeleton, a pure scoring engine, a simulator that never stops, storage without gaps | Migrations, engine, 12 match scripts, simulator with a lock and recovery, match API, first page | The AI stopped at the start because `SPEC.md` was missing. Two of its own tests were wrong, not the code: one expected the wrong not-out batter, one stored an illegal ball |
-| **2. Real time** (24) | Every ball to 50 clients within 1 second, replay without a race, a load test, a page that reconnects | WebSocket hub, `scripts/loadtest.js`, `liveConnection.js` | Two early load tests failed with a ball 1.7 to 2.3 s late; limiting V8's helper threads helped (`11fe6e4`). I noticed that the load test's totals did not add up, and it was made stricter (`89305d2`). A new match briefly showed the old team |
-| **3. Accounts and predictions** (25–26) | Auth, roles, predictions that lock, a leaderboard | Auth, `/simulate`, predictions, scoring, leaderboard | The login limit could block many correct logins at once. I asked for the fix (`c385c51`). Overlapping predictions held up a ball by up to 0.7 s, so they now go one at a time |
-| **4. Chat and AI** (26) | Moderated chat, commentary, "Ask the match", all safe without AI | Word filter, AI client with budgets and fallback, commentary with checks, Ask | The first AI request froze the small server for 1.9 s, so it now happens at startup. Real calls showed slow models, so the time limits and fallbacks changed (`6c3ebe9`). A ball was late under heavy load, so storing one became a single database trip (`c7a26f6`) and other requests wait for it (`61ae8bd`). An AI line said "bowled for 0" about a batter who had already hit a six; the checks now reject that (`8c0737d`) |
-| **5. Quality and bonus** (26) | Mobile design, voice, offline, innings summary, contract tests, CI, docs | All of these | Rejected commentary was retried without end, which I asked to limit (`fd1f87b`). `Retry-After` could be too short (`5358c9c`). Timing tests failed now and then and now run alone (`845079d`) |
-| **6. Six teams** (26) | A different fixture for each match | Teams, fixtures, a safe way back to older code | "Jaipur Jaguars", a name I had suggested, belongs to a real team, so it became Jackals. The contract script could miss a chat message (`98a2bca`) |
-| **7. Live site** (26) | Find out why 1 or 2 of 50 first connections timed out from my home network | Better error output, a load test that runs from GitHub | I asked for a fix to the load test, which could open two connections for one client (`a390af5`). **The cause of the timeouts was not found.** The GitHub run passed |
-| **8. Redesign** (26) | The batting team's colours, big moments, charts | A new page in two steps, the first approved before the second | Long names were cut off and "WICKET" covered the commentary (`7ab825e`, `f845ca7`). A prediction result did not say which innings it was from (`237593a`) |
-| **9. History and home page** (26) | Finished matches, a home page, match reports written by code | History API, home page, addresses for every page | A new result moved the cards that someone was reading (`9028ffc`). I reported a stray focus box and a team highlight that was hard to see in dark mode (`486adb6`, `2ab3685`) |
+| **1. Foundation** (23–24) | Server skeleton, a pure scoring engine, a simulator that never stops, storage without gaps | Migrations, engine, 12 match scripts, simulator with a lock and recovery, match API, first page | The AI stopped at the start because `SPEC.md` was missing. Two of its own tests were wrong, not the code: one expected the wrong not-out batter, one stored an illegal ball. Claude (chat) saw the risk that the last ball of an innings could get the score of the next one, before the simulator was built |
+| **2. Real time** (24) | Every ball to 50 clients within 1 second, replay without a race, a load test, a page that reconnects | WebSocket hub, `scripts/loadtest.js`, `liveConnection.js` | Two early load tests failed with a ball 1.7 to 2.3 s late; limiting V8's helper threads helped (`11fe6e4`). Claude (chat) spotted that the load test's totals did not add up, and it was made stricter (`89305d2`). It also spotted that Render closed refused WebSockets about 20 s late, so the server now cuts them off after 2 s and the page does not wait for the close. A new match briefly showed the old team |
+| **3. Accounts and predictions** (25–26) | Auth, roles, predictions that lock, a leaderboard | Auth, `/simulate`, predictions, scoring, leaderboard | Claude (chat) spotted that the login limit could block many correct logins at once (`c385c51`). Overlapping predictions held up a ball by up to 0.7 s, so they now go one at a time |
+| **4. Chat and AI** (26) | Moderated chat, commentary, "Ask the match", all safe without AI | Word filter, AI client with budgets and fallback, commentary with checks, Ask | The first AI request froze the small server for 1.9 s, so it now happens at startup. Claude (chat) spotted that the first moderation model was unsuitable, and it was replaced (`7143de2`). Real calls then showed that the new one was often slow, so the time limits and fallbacks changed (`6c3ebe9`). A ball was late under heavy load, so storing one became a single database trip (`c7a26f6`) and other requests wait for it (`61ae8bd`). An AI line said "bowled for 0" about a batter who had already hit a six; the checks now reject that (`8c0737d`) |
+| **5. Quality and bonus** (26) | Mobile design, voice, offline, innings summary, contract tests, CI, docs | All of these | Claude (chat) spotted that retrying rejected commentary could use up the daily quota, so it is now limited (`fd1f87b`). `Retry-After` could be too short (`5358c9c`). Timing tests failed now and then and now run alone (`845079d`) |
+| **6. Six teams** (26) | My idea: varied teams, with a different fixture for each match | Teams, fixtures, a safe way back to older code | "Jaipur Jaguars", a name suggested in the prompt, belongs to a real team, so it became Jackals. The contract script could miss a chat message (`98a2bca`) |
+| **7. Live site** (26) | Find out why 1 or 2 of 50 first connections timed out from my home network | Better error output, a load test that runs from GitHub | Found during review: the load test could open two connections for one client (`a390af5`). **The cause of the timeouts was not found.** The GitHub run passed |
+| **8. Redesign** (26) | My idea: a new look. The prompt asked for the batting team's colours, big moments and charts | A new page in two steps, the first approved before the second | Claude (chat) found visual flaws in the first step, such as an empty "Target" and chat that needed scrolling on phones. Later checks found long names cut off and "WICKET" covering the commentary (`7ab825e`, `f845ca7`). A prediction result did not say which innings it was from (`237593a`) |
+| **9. History and home page** (26) | My ideas: match history and a home page. The prompt added match reports written by code | History API, home page, addresses for every page | A new result moved the cards that someone was reading (`9028ffc`). Claude (chat) spotted a stray focus box and a team highlight that was hard to see in dark mode (`486adb6`, `2ab3685`) |
 
 ### AI inside the app
 

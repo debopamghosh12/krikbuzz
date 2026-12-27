@@ -237,70 +237,70 @@ Three choices that are easy to miss:
 ### 1. Keep 6 matches, not everything
 
 - **Chosen:** the balls of the current run and the 5 before it. Older ones are deleted in the background when a run starts.
-- **Rejected:** keeping every ball.
+- **Alternative:** keeping every ball.
 - **Why:** the demo makes about 35,000 balls a day. They would fill a 1 GB database in time, and `since=0` would have to return them all, on 0.1 CPU.
 - **Cost:** a fan who is away for more than about 50 minutes can miss older matches, though never part of the current one. Old scorecards cannot be opened.
 
 ### 2. One simulator, chosen by a Postgres lock
 
 - **Chosen:** every server can bowl, but only the one that holds an advisory lock does. It writes on the connection that holds the lock, so losing one means losing the other.
-- **Rejected:** a separate worker service, or trusting that only one server runs.
+- **Alternative:** a separate worker service, or trusting that only one server runs.
 - **Why:** old and new servers overlap during a deploy. A worker would be a second thing to host.
 - **Cost:** it needs a direct database connection, not a transaction pooler. Bowling shares its CPU with everything else. A waiting server passes on the other's balls by asking the database about once a second, so its own fans can get a ball just over a second late during a deploy.
 
 ### 3. No Redis
 
 - **Chosen:** an event emitter inside the process, with Postgres as the only shared state.
-- **Rejected:** Redis pub/sub between several hub servers (G1 in the assignment).
+- **Alternative:** Redis pub/sub between several hub servers (G1 in the assignment).
 - **Why:** one small server passes the 50-client test, and a second service is one more thing to run and to fail.
 - **Cost:** fans cannot be spread properly over several servers. Rate limits, the login limit and AI budgets are in memory, so each server has its own and a restart clears them. [The walkthrough](docs/WALKTHROUGH.md#3-what-breaks-first-at-100000-fans) says where this breaks and what would change.
 
 ### 4. `seq` from a locked row, not `SERIAL`
 
 - **Chosen:** `last_seq` on the match row, moved in the same statement that inserts the ball.
-- **Rejected:** a `SERIAL` or identity column.
+- **Alternative:** a `SERIAL` or identity column.
 - **Why:** a sequence leaves a gap after a rollback, and a gap looks like a missed ball to every client.
 - **Cost:** only one ball of a match can be stored at a time. Predictions share that row, so each server handles one prediction at a time. Without that, overlapping predictions held up a ball by up to 0.7 seconds in a test.
 
 ### 5. Code writes the answers in "Ask the match"
 
 - **Chosen:** the AI only turns the question into queries from a fixed list. Code reads the scorecard and fills in fixed sentences.
-- **Rejected:** giving the AI the scorecard and showing what it writes.
+- **Alternative:** giving the AI the scorecard and showing what it writes.
 - **Why:** a number that the AI never writes cannot be invented.
 - **Cost:** it answers only what is on the list, in plain English sentences. Everything else is refused.
 
 ### 6. A template first, the AI line later
 
 - **Chosen:** every ball gets a line written by code at once. AI lines are made in batches, checked, cached and swapped in.
-- **Rejected:** waiting for the AI, or one AI call per ball.
+- **Alternative:** waiting for the AI, or one AI call per ball.
 - **Why:** the feed must not depend on another company's server, and 35,000 calls a day is far beyond a free quota.
 - **Cost:** a line can change after a while. The 12 match scripts repeat, which makes the cache work, but also means the matches repeat after about two hours.
 
 ### 7. Without AI, chat stays open
 
 - **Chosen:** if no model answers within 3 seconds, the local word list decides alone.
-- **Rejected:** blocking every message until the AI is back.
+- **Alternative:** blocking every message until the AI is back.
 - **Why:** free quotas run out, and the chat would then stop for everyone.
 - **Cost:** milder or cleverly worded abuse can get through at such times.
 
 ### 8. One password hash at a time
 
 - **Chosen:** bcrypt at cost 10, in a queue. When 100 are waiting, more get a 503.
-- **Rejected:** hashing in parallel, or a weaker hash.
+- **Alternative:** hashing in parallel, or a weaker hash.
 - **Why:** one hash takes over a second on 0.1 CPU, and that CPU also sends the balls.
 - **Cost:** when 20 people sign up at once, the last one waits about 30 seconds.
 
 ### 9. Load the match again after an over
 
 - **Chosen:** each ball carries the score. The full match is loaded again after an over, a wicket or a new innings.
-- **Rejected:** sending the whole scorecard with every ball.
+- **Alternative:** sending the whole scorecard with every ball.
 - **Why:** balls stay small, and the page can repair itself from one request.
 - **Cost:** many fans ask within the same half second. By our numbers this is the first thing to break with a large crowd.
 
 ### 10. Free hosting
 
 - **Chosen:** one free Render server (0.1 CPU, 512 MB) and its free Postgres (0.1 CPU, 256 MB, 1 GB of storage).
-- **Rejected:** building for a bigger, paid server.
+- **Alternative:** building for a bigger, paid server.
 - **Why:** it costs nothing and is enough for the test with 50 clients.
 - **What it forced:** at most 5 database connections, one trip to the database per ball, no WebSocket compression, assets compressed when building, limited V8 helper threads (`Dockerfile`), and API requests that wait for the ball.
 - **Cost:** little room to spare. With 200 clients, the slowest ball took 1.35 seconds. A restart without a second server stops the match for about 12 seconds. If the host puts the server to sleep, the match stops too, because both are one process.
