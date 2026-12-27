@@ -1,6 +1,6 @@
 # How it works
 
-The details behind the [README](../README.md). For questions and answers, see the [walkthrough](WALKTHROUGH.md).
+The details behind the [README](../README.md). For diagrams, the data model and trade-offs, see the [architecture](../ARCHITECTURE.md). For questions and answers, see the [walkthrough](WALKTHROUGH.md).
 
 ## The live match
 
